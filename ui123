@@ -183,12 +183,6 @@ local Library = {
     Window = nil,
     WindowContainer = nil,
 
-    --// Search \\--
-    SearchText = "",
-    Searching = false,
-    GlobalSearch = false,
-    LastSearchTab = nil,
-
     --// Tabs \\--
     ActiveTab = nil,
     Tabs = {},
@@ -221,12 +215,12 @@ local Library = {
     --// Animations \\--
     TweenInfo = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 
-    TabTransitionInfo = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-    TabSwipeOffset = 26,
-    TabSwipeFrom = "bottom",
+    TabTransitionInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+    TabSwipeOffset = 8,
+    TabSwipeFrom = "right",
 
     WindowAnimationInfo = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-    DropdownTransitionInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+    DropdownTransitionInfo = TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
     KeyPickerTransitionInfo = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 
     GroupboxTweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -273,12 +267,14 @@ local Library = {
     --// Scheme \\--
     IsLightTheme = false,
     Scheme = {
-        BackgroundColor = Color3.fromRGB(15, 15, 15),
-        MainColor = Color3.fromRGB(25, 25, 25),
-        AccentColor = Color3.fromRGB(125, 85, 255),
-        OutlineColor = Color3.fromRGB(40, 40, 40),
-        FontColor = Color3.new(1, 1, 1),
-        Font = Font.fromEnum(Enum.Font.Code),
+        BackgroundColor = Color3.fromRGB(12, 11, 18),
+        MainColor = Color3.fromRGB(29, 27, 40),
+        CardColor = Color3.fromRGB(20, 19, 28),
+        TabColor = Color3.fromRGB(45, 37, 63),
+        AccentColor = Color3.fromRGB(202, 120, 232),
+        OutlineColor = Color3.fromRGB(48, 44, 60),
+        FontColor = Color3.fromRGB(235, 233, 244),
+        Font = Font.fromEnum(Enum.Font.Gotham),
 
         RedColor = Color3.fromRGB(255, 50, 50),
         DestructiveColor = Color3.fromRGB(220, 38, 38),
@@ -375,16 +371,15 @@ local Templates = {
 
         AutoShow = true,
         Center = true,
-        Resizable = true,
+        Resizable = false,
+        FixedSize = true,
 
-        SearchbarSize = UDim2.fromScale(1, 1),
-        GlobalSearch = false,
 
-        CornerRadius = 4,
+        CornerRadius = 10,
         NotifySide = "Right",
         ShowCustomCursor = true,
 
-        Font = Enum.Font.Code,
+        Font = Enum.Font.Gotham,
         ToggleKeybind = Enum.KeyCode.RightControl,
 
         ShowMobileButtons = true,
@@ -419,9 +414,9 @@ local Templates = {
             KeyPicker = false
         },
 
-        TabTransitionTime = 0.22,
-        TabSwipeOffset = 26,
-        TabSwipeFrom = "bottom"
+        TabTransitionTime = 0.18,
+        TabSwipeOffset = 8,
+        TabSwipeFrom = "right"
     },
     Dialog = {
         Title = "Dialog",
@@ -505,7 +500,7 @@ local Templates = {
 
         Multi = false,
         DragSelect = false,
-        MaxVisibleDropdownItems = 8,
+        MaxVisibleDropdownItems = 6,
 
         Callback = function() end,
         Changed = function() end,
@@ -738,360 +733,6 @@ function Library:UpdateDependencyBoxes()
         Depbox:Update(true)
     end
 
-    if Library.Searching then
-        Library:UpdateSearch(Library.SearchText)
-    end
-end
-
-local function CheckDepbox(Box, Search)
-    local VisibleElements = 0
-
-    for _, ElementInfo in Box.Elements do
-        if ElementInfo.Type == "Divider" then
-            ElementInfo.Holder.Visible = false
-            continue
-        elseif ElementInfo.SubButton then
-            --// Check if any of the Buttons Name matches with Search
-            local Visible = false
-
-            --// Check if Search matches Element's Name and if Element is Visible
-            if ElementInfo.Text:lower():match(Search) and ElementInfo.Visible then
-                Visible = true
-            else
-                ElementInfo.Base.Visible = false
-            end
-            if ElementInfo.SubButton.Text:lower():match(Search) and ElementInfo.SubButton.Visible then
-                Visible = true
-            else
-                ElementInfo.SubButton.Base.Visible = false
-            end
-            ElementInfo.Holder.Visible = Visible
-            if Visible then
-                VisibleElements += 1
-            end
-
-            continue
-        end
-
-        --// Check if Search matches Element's Name and if Element is Visible
-        if ElementInfo.Text and ElementInfo.Text:lower():match(Search) and ElementInfo.Visible then
-            ElementInfo.Holder.Visible = true
-            VisibleElements += 1
-        else
-            ElementInfo.Holder.Visible = false
-        end
-    end
-
-    for _, Depbox in Box.DependencyBoxes do
-        if not Depbox.Visible then
-            continue
-        end
-
-        VisibleElements += CheckDepbox(Depbox, Search)
-    end
-
-    Box.Holder.Visible = VisibleElements > 0
-    return VisibleElements
-end
-local function RestoreDepbox(Box)
-    for _, ElementInfo in Box.Elements do
-        ElementInfo.Holder.Visible = ElementInfo.Visible ~= false
-
-        if ElementInfo.SubButton then
-            ElementInfo.Base.Visible = ElementInfo.Visible
-            ElementInfo.SubButton.Base.Visible = ElementInfo.SubButton.Visible
-        end
-    end
-
-    Box:Resize()
-    Box.Holder.Visible = true
-
-    for _, Depbox in Box.DependencyBoxes do
-        if not Depbox.Visible then
-            continue
-        end
-
-        RestoreDepbox(Depbox)
-    end
-end
-
-local function ApplySearchToTab(Tab, Search)
-    if not Tab then
-        return
-    end
-
-    local HasVisible = false
-
-    --// Loop through Groupboxes to get Elements Info
-    for _, Groupbox in Tab.Groupboxes do
-        if Groupbox.Visible == false then
-            continue
-        end
-
-        local VisibleElements = 0
-        for _, ElementInfo in Groupbox.Elements do
-            if ElementInfo.Type == "Divider" then
-                ElementInfo.Holder.Visible = false
-                continue
-            elseif ElementInfo.SubButton then
-                --// Check if any of the Buttons Name matches with Search
-                local Visible = false
-
-                --// Check if Search matches Element's Name and if Element is Visible
-                if ElementInfo.Text:lower():match(Search) and ElementInfo.Visible then
-                    Visible = true
-                else
-                    ElementInfo.Base.Visible = false
-                end
-                if ElementInfo.SubButton.Text:lower():match(Search) and ElementInfo.SubButton.Visible then
-                    Visible = true
-                else
-                    ElementInfo.SubButton.Base.Visible = false
-                end
-                ElementInfo.Holder.Visible = Visible
-
-                if Visible then
-                    VisibleElements += 1
-                end
-
-                continue
-            end
-
-            --// Check if Search matches Element's Name and if Element is Visible
-            if ElementInfo.Text and ElementInfo.Text:lower():match(Search) and ElementInfo.Visible then
-                ElementInfo.Holder.Visible = true
-                VisibleElements += 1
-            else
-                ElementInfo.Holder.Visible = false
-            end
-        end
-
-        for _, Depbox in Groupbox.DependencyBoxes do
-            if not Depbox.Visible then
-                continue
-            end
-
-            VisibleElements += CheckDepbox(Depbox, Search)
-        end
-
-        --// Update Groupbox Size and Visibility if found any element
-        if VisibleElements > 0 then
-            Groupbox:Resize()
-            HasVisible = true
-        end
-        Groupbox.BoxHolder.Visible = VisibleElements > 0
-    end
-
-    for _, Tabbox in Tab.Tabboxes do
-        local VisibleTabs = 0
-        local VisibleElements = {}
-
-        for _, SubTab in Tabbox.Tabs do
-            VisibleElements[SubTab] = 0
-
-            for _, ElementInfo in SubTab.Elements do
-                if ElementInfo.Type == "Divider" then
-                    ElementInfo.Holder.Visible = false
-                    continue
-                elseif ElementInfo.SubButton then
-                    --// Check if any of the Buttons Name matches with Search
-                    local Visible = false
-
-                    --// Check if Search matches Element's Name and if Element is Visible
-                    if ElementInfo.Text:lower():match(Search) and ElementInfo.Visible then
-                        Visible = true
-                    else
-                        ElementInfo.Base.Visible = false
-                    end
-                    if ElementInfo.SubButton.Text:lower():match(Search) and ElementInfo.SubButton.Visible then
-                        Visible = true
-                    else
-                        ElementInfo.SubButton.Base.Visible = false
-                    end
-                    ElementInfo.Holder.Visible = Visible
-                    if Visible then
-                        VisibleElements[SubTab] += 1
-                    end
-
-                    continue
-                end
-
-                --// Check if Search matches Element's Name and if Element is Visible
-                if ElementInfo.Text and ElementInfo.Text:lower():match(Search) and ElementInfo.Visible then
-                    ElementInfo.Holder.Visible = true
-                    VisibleElements[SubTab] += 1
-                else
-                    ElementInfo.Holder.Visible = false
-                end
-            end
-
-            for _, Depbox in SubTab.DependencyBoxes do
-                if not Depbox.Visible then
-                    continue
-                end
-
-                VisibleElements[SubTab] += CheckDepbox(Depbox, Search)
-            end
-        end
-
-        for SubTab, Visible in VisibleElements do
-            SubTab.ButtonHolder.Visible = Visible > 0
-            if Visible > 0 then
-                VisibleTabs += 1
-                HasVisible = true
-
-                if Tabbox.ActiveTab == SubTab then
-                    SubTab:Resize()
-                elseif Tabbox.ActiveTab and VisibleElements[Tabbox.ActiveTab] == 0 then
-                    SubTab:Show()
-                end
-            end
-        end
-
-        --// Update Tabbox Visibility if any visible
-        Tabbox.BoxHolder.Visible = VisibleTabs > 0
-    end
-
-    return HasVisible
-end
-local function ResetTab(Tab)
-    if not Tab then
-        return
-    end
-
-    for _, Groupbox in Tab.Groupboxes do
-        for _, ElementInfo in Groupbox.Elements do
-            ElementInfo.Holder.Visible = ElementInfo.Visible ~= false
-
-            if ElementInfo.SubButton then
-                ElementInfo.Base.Visible = ElementInfo.Visible
-                ElementInfo.SubButton.Base.Visible = ElementInfo.SubButton.Visible
-            end
-        end
-
-        for _, Depbox in Groupbox.DependencyBoxes do
-            if not Depbox.Visible then
-                continue
-            end
-
-            RestoreDepbox(Depbox)
-        end
-
-        Groupbox:Resize()
-        Groupbox.BoxHolder.Visible = Groupbox.Visible ~= false
-    end
-
-    for _, Tabbox in Tab.Tabboxes do
-        for _, SubTab in Tabbox.Tabs do
-            for _, ElementInfo in SubTab.Elements do
-                ElementInfo.Holder.Visible = ElementInfo.Visible ~= false
-
-                if ElementInfo.SubButton then
-                    ElementInfo.Base.Visible = ElementInfo.Visible
-                    ElementInfo.SubButton.Base.Visible = ElementInfo.SubButton.Visible
-                end
-            end
-
-            for _, Depbox in SubTab.DependencyBoxes do
-                if not Depbox.Visible then
-                    continue
-                end
-
-                RestoreDepbox(Depbox)
-            end
-
-            SubTab.ButtonHolder.Visible = true
-        end
-
-        if Tabbox.ActiveTab then
-            Tabbox.ActiveTab:Resize()
-        end
-        Tabbox.BoxHolder.Visible = true
-    end
-end
-
-function Library:UpdateSearch(SearchText)
-    Library.SearchText = SearchText
-
-    local TabsToReset = {}
-
-    if Library.GlobalSearch then
-        for _, Tab in Library.Tabs do
-            if typeof(Tab) == "table" and not Tab.IsKeyTab then
-                table.insert(TabsToReset, Tab)
-            end
-        end
-    elseif Library.LastSearchTab and typeof(Library.LastSearchTab) == "table" then
-        table.insert(TabsToReset, Library.LastSearchTab)
-    end
-
-    for _, Tab in ipairs(TabsToReset) do
-        ResetTab(Tab)
-    end
-
-    local Search = SearchText:lower()
-    if Trim(Search) == "" then
-        Library.Searching = false
-        Library.LastSearchTab = nil
-        return
-    end
-    if not Library.GlobalSearch and Library.ActiveTab and Library.ActiveTab.IsKeyTab then
-        Library.Searching = false
-        Library.LastSearchTab = nil
-        return
-    end
-
-    Library.Searching = true
-
-    local TabsToSearch = {}
-
-    if Library.GlobalSearch then
-        TabsToSearch = TabsToReset
-        if #TabsToSearch == 0 then
-            for _, Tab in Library.Tabs do
-                if typeof(Tab) == "table" and not Tab.IsKeyTab then
-                    table.insert(TabsToSearch, Tab)
-                end
-            end
-        end
-    elseif Library.ActiveTab then
-        table.insert(TabsToSearch, Library.ActiveTab)
-    end
-
-    local FirstVisibleTab = nil
-    local ActiveHasVisible = false
-
-    for _, Tab in ipairs(TabsToSearch) do
-        local HasVisible = ApplySearchToTab(Tab, Search)
-        if HasVisible then
-            if not FirstVisibleTab then
-                FirstVisibleTab = Tab
-            end
-            if Tab == Library.ActiveTab then
-                ActiveHasVisible = true
-            end
-        end
-    end
-
-    if Library.GlobalSearch then
-        if ActiveHasVisible and Library.ActiveTab then
-            Library.ActiveTab:RefreshSides()
-        elseif FirstVisibleTab then
-            local SearchMarker = SearchText
-            task.defer(function()
-                if Library.SearchText ~= SearchMarker then
-                    return
-                end
-
-                if Library.ActiveTab ~= FirstVisibleTab then
-                    FirstVisibleTab:Show()
-                end
-            end)
-        end
-        Library.LastSearchTab = nil
-    else
-        Library.LastSearchTab = Library.ActiveTab
-    end
 end
 
 function Library:AddToRegistry(Instance, Properties)
@@ -1797,9 +1438,10 @@ end
 --// Animations \\--
 local TransparencyCache = {}
 local ActiveTabTweens = setmetatable({}, { __mode = "k" })
+local TabBaseZIndices = setmetatable({}, { __mode = "k" })
 
 function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnComplete: (() -> ())?)
-    if not TabCanvas then
+    if not TabCanvas or not TabCanvas.Parent or Library.Unloaded then
         if OnComplete then
             OnComplete()
         end
@@ -1808,17 +1450,23 @@ function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnCo
     end
 
     local Existing = ActiveTabTweens[TabCanvas]
+    ActiveTabTweens[TabCanvas] = nil
     if Existing then
         StopTween(Existing, true)
-        ActiveTabTweens[TabCanvas] = nil
     end
 
-    local BaseZIndex = TabCanvas.ZIndex
+    local BaseZIndex = TabBaseZIndices[TabCanvas] or TabCanvas.ZIndex
+    TabBaseZIndices[TabCanvas] = BaseZIndex
+    TabCanvas.Interactable = Showing
+    local function RefreshMotion()
+        if Library.RefreshStatusMotion then Library:RefreshStatusMotion() end
+    end
     if not (Library.Animations and Library.Animations.TabSwitch) then
         TabCanvas.Visible = Showing
         TabCanvas.GroupTransparency = Showing and 0 or 1
         TabCanvas.Position = UDim2.fromScale(0, 0)
         TabCanvas.ZIndex = BaseZIndex
+        RefreshMotion()
 
         if OnComplete then
             OnComplete()
@@ -1827,62 +1475,54 @@ function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnCo
         return
     end
 
+    local TransitionInfo = Library.TabTransitionInfo or TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+    local Offset = Library.TabSwipeOffset or 8
+    local SwipeFrom = string.lower(Library.TabSwipeFrom or "right")
+    local X, Y = 0, 0
+    if SwipeFrom == "left" then X = -Offset
+    elseif SwipeFrom == "top" then Y = -Offset
+    elseif SwipeFrom == "right" then X = Offset
+    else Y = Offset end
+
     if Showing then
-        local TweenInfo = Library.TabTransitionInfo or TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-        local Offset = Library.TabSwipeOffset or 26
-        local SwipeFrom = string.lower(Library.TabSwipeFrom or "bottom")
-        local StartPosition
-
-        if SwipeFrom == "left" then
-            StartPosition = UDim2.fromOffset(-Offset, 0)
-        elseif SwipeFrom == "top" then
-            StartPosition = UDim2.fromOffset(0, -Offset)
-        elseif SwipeFrom == "right" then
-            StartPosition = UDim2.fromOffset(Offset, 0)
-        else -- bottom (Default)
-            StartPosition = UDim2.fromOffset(0, Offset)
+        -- Reversing a fade continues from the pixels currently on screen.
+        if not TabCanvas.Visible then
+            TabCanvas.GroupTransparency = 1
+            TabCanvas.Position = UDim2.fromOffset(X, Y)
         end
-
         TabCanvas.ZIndex = BaseZIndex + 1
-        TabCanvas.GroupTransparency = 1
-        TabCanvas.Position = StartPosition
         TabCanvas.Visible = true
-
-        local Tween = TweenService:Create(TabCanvas, TweenInfo, {
-            GroupTransparency = 0,
-            Position = UDim2.fromScale(0, 0)
-        })
-
-        ActiveTabTweens[TabCanvas] = Tween
-        Tween:Play()
-
-        local Connection; Connection = Tween.Completed:Connect(function(PlaybackState)
-            if Connection then
-                Connection:Disconnect()
-            end
-
-            if ActiveTabTweens[TabCanvas] == Tween then
-                ActiveTabTweens[TabCanvas] = nil
-            end
-
-            if PlaybackState == Enum.PlaybackState.Cancelled then
-                return
-            end
-
-            TabCanvas.ZIndex = BaseZIndex
-            if OnComplete then
-                OnComplete()
-            end
-        end)
     else
-        TabCanvas.GroupTransparency = 1
-        TabCanvas.Visible = false
+        TabCanvas.ZIndex = BaseZIndex
+        TransitionInfo = TweenInfo.new(math.min(0.10, TransitionInfo.Time), Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    end
+    RefreshMotion()
+
+    local Tween = TweenService:Create(TabCanvas, TransitionInfo, {
+        GroupTransparency = Showing and 0 or 1,
+        Position = Showing and UDim2.fromScale(0, 0) or UDim2.fromOffset(-X * 0.35, -Y * 0.35),
+    })
+    ActiveTabTweens[TabCanvas] = Tween
+    local Connection; Connection = Tween.Completed:Connect(function(PlaybackState)
+        Connection:Disconnect()
+        if ActiveTabTweens[TabCanvas] ~= Tween then return end
+        ActiveTabTweens[TabCanvas] = nil
+        if PlaybackState ~= Enum.PlaybackState.Completed or Library.Unloaded or not TabCanvas.Parent then return end
+        TabCanvas.Visible = Showing
         TabCanvas.Position = UDim2.fromScale(0, 0)
         TabCanvas.ZIndex = BaseZIndex
+        RefreshMotion()
+        if OnComplete then OnComplete() end
+    end)
+    Tween:Play()
+    -- Completed also fires synchronously for zero-duration transitions.
+end
 
-        if OnComplete then
-            OnComplete()
-        end
+local function UpdateHeaderClock(Clock: TextLabel, Stacked: boolean)
+    local Format = Stacked and "%H:%M:%S\n%d/%m/%Y" or "%H:%M:%S  ·  %d/%m/%Y"
+    local Text = os.date(Format)
+    if Clock.Text ~= Text then
+        Clock.Text = Text
     end
 end
 
@@ -2522,6 +2162,7 @@ function Library:AddContextMenu(
     end
 
     function Table:Open()
+        if Table.Destroyed or Library.Unloaded then return end
         if CurrentMenu == Table then
             return
         elseif CurrentMenu then
@@ -2550,8 +2191,9 @@ function Library:AddContextMenu(
         end
 
         if Table.OpenCloseTween then
-            StopTween(Table.OpenCloseTween, true)
+            local previous = Table.OpenCloseTween
             Table.OpenCloseTween = nil
+            StopTween(previous, true)
         end
 
         local IsAnimated, TweenInfo = Table.Animated()
@@ -2564,10 +2206,10 @@ function Library:AddContextMenu(
                 OpenSize = UDim2.new(TargetSize.X.Scale, TargetSize.X.Offset, 0, FullHeight)
             end
 
-            Menu.Size = UDim2.new(OpenSize.X.Scale, OpenSize.X.Offset, 0, 0)
-            Menu.BackgroundTransparency = 1
-            if MenuStroke then
-                MenuStroke.Transparency = 1
+            if not Menu.Visible then
+                Menu.Size = UDim2.new(OpenSize.X.Scale, OpenSize.X.Offset, 0, math.min(6, OpenSize.Y.Offset))
+                Menu.BackgroundTransparency = 1
+                if MenuStroke then MenuStroke.Transparency = 1 end
             end
             Menu.Visible = true
 
@@ -2658,8 +2300,9 @@ function Library:AddContextMenu(
         end
 
         if Table.OpenCloseTween then
-            StopTween(Table.OpenCloseTween, true)
+            local previous = Table.OpenCloseTween
             Table.OpenCloseTween = nil
+            StopTween(previous, true)
         end
 
         local IsAnimated, TweenInfo = Table.Animated()
@@ -2935,7 +2578,78 @@ function Library:SetIconModule(module: IconModule)
     MoveIcon = Library:GetIcon("move")
 end
 
-Library.BonesRevision = "3.79"
+-- BEGIN BONES BRAND ASSET (generated from the supplied logo)
+function Library:GetBrandIcon()
+    if self.BonesBrandIcon then return self.BonesBrandIcon end
+    local asset = getcustomasset or getsynasset
+    if type(asset) ~= "function" or type(writefile) ~= "function" then return "orbit" end
+    local ok, result = pcall(function()
+        local path = "BonesHub-logo-3.99.png"
+        if not isfile or not isfile(path) then
+            local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+            local bytes, buffer, bits = {}, 0, 0
+            for char in ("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"):gmatch(".") do
+                local index = alphabet:find(char,1,true)
+                if index then
+                    buffer = buffer * 64 + index - 1
+                    bits += 6
+                    if bits >= 8 then
+                        bits -= 8
+                        local divisor = 2 ^ bits
+                        bytes[#bytes+1] = string.char(math.floor(buffer / divisor))
+                        buffer %= divisor
+                    end
+                end
+            end
+            writefile(path,table.concat(bytes))
+        end
+        return asset(path)
+    end)
+    self.BonesBrandIcon = ok and result or "orbit"
+    return self.BonesBrandIcon
+end
+-- END BONES BRAND ASSET
+
+Library.BonesRevision = "3.99"
+Library.StatusColors = {
+    green = Color3.fromRGB(67, 207, 147),
+    yellow = Color3.fromRGB(241, 191, 89),
+    red = Color3.fromRGB(241, 104, 125),
+    gray = Color3.fromRGB(115, 113, 133),
+    blue = Color3.fromRGB(120, 166, 244),
+}
+Library.BonesFlowEntries = setmetatable({}, { __mode = "k" })
+local StatusMotionConnection
+function Library:RefreshStatusMotion()
+    local visible = {}
+    for label, entry in pairs(Library.BonesFlowEntries) do
+        local shown = not label.Destroyed and label.Visible and label.FlowRunning and Library.Toggled
+            and not Library.Unloaded and Library.Animations.TabSwitch
+        local ancestor = entry.Track
+        while shown and ancestor and ancestor ~= Library.ScreenGui do
+            if ancestor:IsA("GuiObject") and not ancestor.Visible then shown = false end
+            ancestor = ancestor.Parent
+        end
+        if shown and ancestor then visible[#visible + 1] = entry end
+    end
+    if StatusMotionConnection then StatusMotionConnection:Disconnect() StatusMotionConnection = nil end
+    if #visible == 0 then return end
+    local elapsed = 0
+    StatusMotionConnection = RunService.RenderStepped:Connect(function(dt)
+        if Library.Unloaded or not Library.Toggled or not Library.IsRobloxFocused then return end
+        elapsed += dt
+        if elapsed < 1/30 then return end
+        elapsed = 0
+        local offset = Vector2.new((os.clock() % 1.5) / 1.5 * 2 - 1, 0)
+        for _, entry in ipairs(visible) do
+            if entry.Gradient.Parent then entry.Gradient.Offset = offset end
+        end
+    end)
+end
+
+function Library:GetDeviceWindowSize(viewport, touch)
+    return UDim2.fromOffset(math.min(touch and 720 or 960, viewport.X - 16), math.min(touch and 460 or 650, viewport.Y - 16))
+end
 Library.BonesResponsiveControls = setmetatable({}, { __mode = "k" })
 Library.BonesTextFits = setmetatable({}, { __mode = "k" })
 Library.BonesReadableLabels = setmetatable({}, { __mode = "k" })
@@ -2945,7 +2659,11 @@ function Library:FitSingleLine(label, maximum)
     label.TextTruncate = Enum.TextTruncate.AtEnd
     label.ClipsDescendants = true
     local existing = Library.BonesTextFits[label]
-    if existing then existing.maximum = maximum or 14 existing.schedule() return end
+    if existing then
+        local nextMaximum = maximum or 14
+        if existing.maximum ~= nextMaximum then existing.maximum = nextMaximum existing.schedule() end
+        return
+    end
     local fit = {maximum=maximum or 14, revision=0, queued=false}
     function fit.schedule()
         fit.revision += 1
@@ -2984,15 +2702,16 @@ function Library:RegisterResponsiveControl(Control, Holder, Label, Field, Groupb
         queued=true
         task.defer(function()
             queued=false
-            if busy or Control.Destroyed or not Holder.Parent then return end
+            if Library.Unloaded or busy or Control.Destroyed or not Holder.Parent then return end
             local scale=math.max(.1,Library.DPIScale)
             local width=Holder.AbsoluteSize.X/scale
             if width<20 then return end
             busy=true
             local seq=revision
             local touch=Library.BonesTouch==true
-            local switchWidth=math.clamp(math.floor(width*.22),22,36)
-            local available=math.max(12,width-(Kind=="toggle" and switchWidth+12 or Kind=="button" and 16 or 4))
+            local switchWidth=touch and 40 or 36
+            local dropdownWidth=math.clamp(math.floor(width*.49),100,176)
+            local available=math.max(12,width-(Kind=="dropdown" and dropdownWidth+12 or Kind=="toggle" and switchWidth+12 or Kind=="button" and 16 or 4))
             Label.TextScaled=false Label.TextSize=14 Label.TextWrapped=true
             Label.TextTruncate=Enum.TextTruncate.AtEnd
             Label.ClipsDescendants=true
@@ -3002,16 +2721,26 @@ function Library:RegisterResponsiveControl(Control, Holder, Label, Field, Groupb
             if seq~=revision then busy=false schedule() return end
             local lines=math.max(20,math.ceil(measured)+6)
             if Kind=="toggle" then
-                Holder.Size=UDim2.new(1,0,0,math.max(touch and 40 or 34,lines+12))
+                Holder.Size=UDim2.new(1,0,0,math.max(touch and 42 or 32,lines+8))
                 Label.Position=UDim2.fromOffset(0,6)
                 Label.Size=UDim2.new(1,-switchWidth-12,1,-12)
                 Field.AnchorPoint=Vector2.new(1,.5) Field.Position=UDim2.new(1,-2,.5,0)
                 Field.Size=UDim2.fromOffset(switchWidth,math.min(22,switchWidth*.6))
-            elseif Kind=="field" then
+            elseif Kind=="dropdown" and width>=260 then
+                local fieldHeight=touch and 34 or 26
+                Holder.Size=UDim2.new(1,0,0,math.max(touch and 40 or 34,lines+8))
+                Label.Position=UDim2.fromOffset(0,0)
+                Label.Size=UDim2.new(1,-dropdownWidth-12,1,0)
+                Field.AnchorPoint=Vector2.new(1,.5)
+                Field.Position=UDim2.new(1,0,.5,0)
+                Field.Size=UDim2.fromOffset(Label.Visible and dropdownWidth or width,fieldHeight)
+            elseif Kind=="field" or Kind=="dropdown" then
                 local caption=Label.Visible and lines or 0
-                local fieldHeight=touch and 34 or 30
+                local fieldHeight=touch and 34 or Kind=="dropdown" and 26 or 30
                 Holder.Size=UDim2.new(1,0,0,caption+(caption>0 and 6 or 0)+fieldHeight+4)
+                Label.Position=UDim2.fromOffset(0,0)
                 Label.Size=UDim2.new(1,0,0,caption)
+                Field.AnchorPoint=Vector2.new(0,1)
                 Field.Size=UDim2.new(1,0,0,fieldHeight) Field.Position=UDim2.new(0,0,1,-2)
                 if Field:IsA("TextBox") then
                     Field.TextScaled=false Field.TextWrapped=false Field.TextSize=14
@@ -4751,25 +4480,78 @@ do
         end
 
         function Label:SetVisible(Visible: boolean)
+            if Label.Destroyed or Label.Visible == Visible then return end
             Label.Visible = Visible
 
             TextLabel.Visible = Label.Visible
             Groupbox:Resize()
+            if Label.FlowTrack then Library:RefreshStatusMotion() end
         end
 
         function Label:SetText(Text: string)
+            if Label.Destroyed or (Label.Text == Text and TextLabel.Text == Text) then return end
             Label.Text = Text
             TextLabel.Text = Text
 
             Label:Display()
             Groupbox:Resize()
         end
+        function Label:SetIndicator(state)
+            if Label.Destroyed or (Label.Indicator and Label.IndicatorState == state) then return end
+            Label.IndicatorState = state
+            if not Label.Indicator then
+                Label:Display()
+                local padding = TextLabel:FindFirstChild("BonesLabelPadding")
+                if not padding then padding = New("UIPadding", {Name="BonesLabelPadding", Parent=TextLabel}) end
+                padding.PaddingLeft = UDim.new(0,18)
+                Label.Indicator = New("Frame", {
+                    Name="StatusDot", BorderSizePixel=0, BackgroundColor3=Library.StatusColors.gray,
+                    AnchorPoint=Vector2.new(0,0.5), Position=UDim2.new(0,-14,0.5,0), Size=UDim2.fromOffset(7,7), Parent=TextLabel,
+                })
+                New("UICorner", {CornerRadius=UDim.new(1,0), Parent=Label.Indicator})
+            end
+            Label.Indicator.BackgroundColor3 = Library.StatusColors[state] or Library.StatusColors.gray
+        end
+
+        function Label:SetFlow(state, running)
+            if Label.Destroyed then return end
+            running = running == true
+            if Label.FlowTrack and Label.FlowState == state and Label.FlowRunning == running then return end
+            Label.FlowState, Label.FlowRunning = state, running
+            if not Label.FlowTrack then
+                Label:Display()
+                local padding = TextLabel:FindFirstChild("BonesLabelPadding")
+                if not padding then padding = New("UIPadding", {Name="BonesLabelPadding", Parent=TextLabel}) end
+                padding.PaddingBottom = UDim.new(0, 13)
+                Label.FlowTrack = New("Frame", {
+                    Name="StatusFlow", BorderSizePixel=0, BackgroundTransparency=0.84,
+                    AnchorPoint=Vector2.new(0,1), Position=UDim2.new(0,0,1,9), Size=UDim2.new(1,0,0,5),
+                    ClipsDescendants=true, Parent=TextLabel,
+                })
+                New("UICorner", {CornerRadius=UDim.new(1,0),Parent=Label.FlowTrack})
+                Label.FlowFill = New("Frame", {
+                    Name="FlowFill", BorderSizePixel=0, Size=UDim2.fromScale(1,1), Parent=Label.FlowTrack,
+                })
+                New("UICorner", {CornerRadius=UDim.new(1,0),Parent=Label.FlowFill})
+                local gradient = New("UIGradient", {
+                    Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,.05),NumberSequenceKeypoint.new(1,1)}),
+                    Parent=Label.FlowFill,
+                })
+                Library.BonesFlowEntries[Label] = {Track=Label.FlowTrack,Gradient=gradient}
+                Groupbox:Resize()
+            end
+            local color = Library.StatusColors[state] or Library.StatusColors.gray
+            Label.FlowTrack.BackgroundColor3, Label.FlowFill.BackgroundColor3 = color, color
+            Label.FlowFill.Visible = running
+            Library:RefreshStatusMotion()
+        end
 
         if Label.DoesWrap then
             Label:Display()
 
             local Last = TextLabel.AbsoluteSize
-            TextLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+            Label.Connections[#Label.Connections + 1] = TextLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                if Label.Destroyed or Library.Unloaded then return end
                 if TextLabel.AbsoluteSize == Last then
                     return
                 end
@@ -4797,9 +4579,11 @@ do
         end
 
         Library.BonesReadableLabels[Label] = true
-        Library:GiveSignal(TextLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-            if not Label.Destroyed and not Library.Unloaded then Groupbox:Resize() end
-        end))
+        if not Label.DoesWrap then
+            Label.Connections[#Label.Connections + 1] = TextLabel:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                if not Label.Destroyed and not Library.Unloaded then Groupbox:Resize() end
+            end)
+        end
         Label.Holder = TextLabel
         table.insert(Groupbox.Elements, Label)
 
@@ -4812,6 +4596,10 @@ do
         function Label:Destroy()
             Library.BonesReadableLabels[Label] = nil
             Label.Destroyed = true
+            if Label.FlowTrack then
+                Library.BonesFlowEntries[Label] = nil
+                Library:RefreshStatusMotion()
+            end
 
             if Label.Connections then
                 for _, Connection in Label.Connections do
@@ -4851,6 +4639,41 @@ do
         end
 
         return Label
+    end
+
+    function Funcs:AddStatRow(definitions)
+        if self.Destroyed or #definitions == 0 then return {} end
+        local group, entries = self, {}
+        local holder = New("Frame", {Name="StatRow",BackgroundTransparency=1,Size=UDim2.new(1,0,0,62),Parent=self.Container})
+        local row = {Holder=holder,Destroyed=false,Type="StatRow",Visible=true}
+        for index,item in ipairs(definitions) do
+            local card = New("Frame", {
+                Name="StatCard",BackgroundColor3="MainColor",BorderSizePixel=0,
+                Position=UDim2.new((index-1)/#definitions,index>1 and 4 or 0,0,0),
+                Size=UDim2.new(1/#definitions,-(#definitions>1 and 4 or 0),1,0),Parent=holder,
+            })
+            New("UICorner",{CornerRadius=UDim.new(0,5),Parent=card})
+            local caption = New("TextLabel",{
+                BackgroundTransparency=1,Position=UDim2.fromOffset(10,7),Size=UDim2.new(1,-20,0,16),
+                Text=tostring(item.Label or ""),TextSize=11,TextTransparency=.4,TextXAlignment=Enum.TextXAlignment.Left,Parent=card,
+            })
+            local label = New("TextLabel",{
+                BackgroundTransparency=1,Position=UDim2.fromOffset(10,29),Size=UDim2.new(1,-20,0,22),
+                Text=tostring(item.Value or "0"),TextSize=17,FontFace=Font.fromEnum(Enum.Font.GothamBold),
+                TextXAlignment=Enum.TextXAlignment.Left,Parent=card,
+            })
+            Library:FitSingleLine(caption,11) Library:FitSingleLine(label,17)
+            entries[index]={ValueLabel=label,Holder=card}
+        end
+        function row:Destroy()
+            if self.Destroyed then return end
+            self.Destroyed=true holder:Destroy()
+            local index=table.find(group.Elements,self)
+            if index then table.remove(group.Elements,index) end
+            if not group.Destroyed then group:Resize() end
+        end
+        table.insert(self.Elements,row) self:Resize()
+        return entries
     end
 
     function Funcs:AddButton(...)
@@ -5571,6 +5394,11 @@ do
             Color = "OutlineColor",
             Parent = Switch,
         })
+        local SwitchGradient = New("UIGradient", {
+            Color = ColorSequence.new(Color3.fromRGB(255, 122, 181), Color3.fromRGB(176, 125, 246)),
+            Enabled = false,
+            Parent = Switch,
+        })
 
         local Ball = New("Frame", {
             BackgroundColor3 = "FontColor",
@@ -5597,10 +5425,11 @@ do
             Switch.BackgroundTransparency = Toggle.Disabled and 0.75 or 0
             SwitchStroke.Transparency = Toggle.Disabled and 0.75 or 0
 
-            Switch.BackgroundColor3 = Toggle.Value and Library.Scheme.AccentColor or Library.Scheme.MainColor
+            SwitchGradient.Enabled = Toggle.Value == true
+            Switch.BackgroundColor3 = Toggle.Value and Library.Scheme.WhiteColor or Library.Scheme.MainColor
             SwitchStroke.Color = Toggle.Value and Library.Scheme.AccentColor or Library.Scheme.OutlineColor
 
-            Library.Registry[Switch].BackgroundColor3 = Toggle.Value and "AccentColor" or "MainColor"
+            Library.Registry[Switch].BackgroundColor3 = Toggle.Value and "WhiteColor" or "MainColor"
             Library.Registry[SwitchStroke].Color = Toggle.Value and "AccentColor" or "OutlineColor"
 
             if Toggle.Disabled then
@@ -6567,24 +6396,6 @@ do
 
         local ArrowTween = nil
 
-        local SearchBox
-        if Info.Searchable then
-            SearchBox = New("TextBox", {
-                BackgroundTransparency = 1,
-                PlaceholderText = "Search...",
-                Position = UDim2.fromOffset(-8, 0),
-                Size = UDim2.new(1, -12, 1, 0),
-                TextSize = 14,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                Visible = false,
-                Parent = DisplayButton,
-            })
-            New("UIPadding", {
-                PaddingLeft = UDim.new(0, 8),
-                Parent = SearchBox,
-            })
-        end
-
         local GetValueImage = function(Value)
             if not Value then
                 return nil
@@ -6614,23 +6425,19 @@ do
             end,
             2,
             function(Active: boolean)
-                DisplayButton.TextTransparency = (Active and SearchBox) and 1 or 0
+                DisplayButton.TextTransparency = 0
 
                 if ArrowTween then
                     StopTween(ArrowTween, true)
                     ArrowTween = nil
                 end
 
-                ArrowTween = TweenService:Create(ArrowImage, Library.RotatingChevronTweenInfo or TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                ArrowTween = TweenService:Create(ArrowImage, Library.DropdownTransitionInfo, {
                     ImageTransparency = Active and 0 or 0.5,
                     Rotation = Active and 180 or 0,
                 })
                 ArrowTween:Play()
 
-                if SearchBox then
-                    SearchBox.Text = ""
-                    SearchBox.Visible = Active
-                end
 
                 DropdownCorner.BottomRightRadius = Active and UDim.new(0, 0) or UDim.new(0, Library.CornerRadius / 2)
                 DropdownCorner.BottomLeftRadius = Active and UDim.new(0, 0) or UDim.new(0, Library.CornerRadius / 2)
@@ -6642,7 +6449,8 @@ do
         Dropdown.Menu = MenuTable
 
         function Dropdown:RecalculateListSize(Count)
-            local Y = math.clamp((Count or GetTableSize(Dropdown.Values)) * 21, 0, Info.MaxVisibleDropdownItems * 21)
+            local rowHeight = Library.BonesTouch and 32 or 24
+            local Y = math.clamp((Count or GetTableSize(Dropdown.Values)) * rowHeight, 0, Info.MaxVisibleDropdownItems * rowHeight)
 
             MenuTable:SetSize(function()
                 return UDim2.fromOffset((DisplayContainer.AbsoluteSize.X / Library.DPIScale), Y)
@@ -6798,9 +6606,6 @@ do
                 ProcessedCount += 1
 
                 local FormattedValue = tostring(Info.FormatListValue and Info.FormatListValue(Value) or Value)
-                if SearchBox and not FormattedValue:lower():match(SearchBox.Text:lower()) then
-                    continue
-                end
 
                 Count += 1
 
@@ -6812,7 +6617,7 @@ do
                     BackgroundColor3 = "MainColor",
                     BackgroundTransparency = 1,
                     LayoutOrder = IsDisabled and 1 or 0,
-                    Size = UDim2.new(1, 0, 0, 21),
+                    Size = UDim2.new(1, 0, 0, Library.BonesTouch and 32 or 24),
                     Parent = MenuTable.Menu,
                 })
 
@@ -6902,6 +6707,7 @@ do
 
                         Library:UpdateDependencyBoxes()
                         Dropdown:RunChanged()
+                        if not Info.Multi then MenuTable:Close() end
                     end)
 
                     if Info.Multi and Dropdown.DragSelect and not Library.IsMobile then
@@ -7104,9 +6910,6 @@ do
         table.insert(Dropdown.Connections, DisplayContainer.MouseButton1Click:Connect(ToggleDropdown))
         table.insert(Dropdown.Connections, DisplayButton.MouseButton1Click:Connect(ToggleDropdown))
 
-        if SearchBox then
-            table.insert(Dropdown.Connections, SearchBox:GetPropertyChangedSignal("Text"):Connect(Dropdown.BuildDropdownList))
-        end
 
         local Defaults = {}
         if typeof(Info.Default) == "string" then
@@ -7150,7 +6953,7 @@ do
         Dropdown:BuildDropdownList()
         Groupbox:Resize()
 
-        Library:RegisterResponsiveControl(Dropdown, Holder, Label, DisplayContainer, Groupbox, "field")
+        Library:RegisterResponsiveControl(Dropdown, Holder, Label, DisplayContainer, Groupbox, "dropdown")
         Dropdown.Holder = Holder
         table.insert(Groupbox.Elements, Dropdown)
 
@@ -7943,7 +7746,7 @@ do
             Groupbox:Resize()
         end
 
-        function Depbox:Update(CancelSearch)
+        function Depbox:Update()
             for _, Dependency in Depbox.Dependencies do
                 local Element = Dependency[1]
                 local Value = Dependency[2]
@@ -7971,13 +7774,9 @@ do
 
             Depbox.Visible = true
             DepboxContainer.Visible = true
-            if not Library.Searching then
-                task.defer(function()
-                    Depbox:Resize()
-                end)
-            elseif not CancelSearch then
-                Library:UpdateSearch(Library.SearchText)
-            end
+            task.defer(function()
+                if not Depbox.Destroyed and not Library.Unloaded then Depbox:Resize() end
+            end)
         end
 
         DepboxList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
@@ -8106,7 +7905,7 @@ do
             DepGroupboxContainer.Size = UDim2.new(1, 0, 0, (DepGroupboxList.AbsoluteContentSize.Y / Library.DPIScale) + 18)
         end
 
-        function DepGroupbox:Update(CancelSearch)
+        function DepGroupbox:Update()
             for _, Dependency in DepGroupbox.Dependencies do
                 local Element = Dependency[1]
                 local Value = Dependency[2]
@@ -8133,12 +7932,8 @@ do
             end
 
             DepGroupbox.Visible = true
-            if not Library.Searching then
-                DepGroupboxContainer.Visible = true
-                DepGroupbox:Resize()
-            elseif not CancelSearch then
-                Library:UpdateSearch(Library.SearchText)
-            end
+            DepGroupboxContainer.Visible = true
+            DepGroupbox:Resize()
         end
 
         function DepGroupbox:SetupDependencies(Dependencies)
@@ -8629,6 +8424,10 @@ function Library:CreateWindow(WindowInfo)
     end
 
     if ViewportSize.X < 280 or ViewportSize.Y < 220 then ViewportSize = Vector2.new(960, 650) end
+    if WindowInfo.FixedSize then
+        WindowInfo.Size = Library:GetDeviceWindowSize(ViewportSize, Library.IsMobile)
+        WindowInfo.Resizable, WindowInfo.EnableSidebarResize = false, false
+    end
     local MaxX = ViewportSize.X - 16
     local MaxY = ViewportSize.Y - 16
 
@@ -8663,18 +8462,16 @@ function Library:CreateWindow(WindowInfo)
     Library.Scheme.Font = WindowInfo.Font
     Library.Scheme.WindowGlow = WindowInfo.Glow
     Library.ToggleKeybind = WindowInfo.ToggleKeybind
-    Library.GlobalSearch = WindowInfo.GlobalSearch
     
     Library.Animations = WindowInfo.Animations
     Library.TabTransitionInfo = TweenInfo.new(
-        math.max(0, WindowInfo.TabTransitionTime or 0.22),
-        Enum.EasingStyle.Quad,
+        math.max(0, WindowInfo.TabTransitionTime or 0.18),
+        Enum.EasingStyle.Quart,
         Enum.EasingDirection.Out
     )
-    Library.TabSwipeOffset = math.max(1, WindowInfo.TabSwipeOffset or 26)
+    Library.TabSwipeOffset = math.max(1, WindowInfo.TabSwipeOffset or 8)
     Library.TabSwipeFrom = WindowInfo.TabSwipeFrom or "right"
 
-    local IsDefaultSearchbarSize = WindowInfo.SearchbarSize == UDim2.fromScale(1, 1)
     local MainFrame
     local Glow
     local DividerLine
@@ -8682,7 +8479,8 @@ function Library:CreateWindow(WindowInfo)
     local WindowTitle
     local WindowIcon
     local RightWrapper
-    local SearchBox
+    local HeaderDot, HeaderClock
+    local HeaderClockStacked = false
     local CurrentTabInfo
     local CurrentTabLabel
     local CurrentTabDescription
@@ -8693,6 +8491,7 @@ function Library:CreateWindow(WindowInfo)
     local BottomBackground
     local FooterLabel
     local TopBar
+    local Window
 
     local InitialLeftWidth = 160
     local IsCompact = WindowInfo.SidebarCompacted
@@ -8796,17 +8595,12 @@ function Library:CreateWindow(WindowInfo)
             Size = UDim2.new(0, InitialLeftWidth, 1, 0),
             Parent = TopBar,
         })
-        New("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            HorizontalAlignment = Enum.HorizontalAlignment.Center,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-            Padding = UDim.new(0, 6),
-            Parent = TitleHolder,
-        })
 
         if WindowInfo.Icon then
             local Icon = Library:GetCustomIcon(WindowInfo.Icon)
             WindowIcon = New("ImageLabel", {
+                Name = "BrandIcon", BackgroundTransparency = 1,
+                ScaleType = Enum.ScaleType.Fit,
                 Image = Icon.Url,
                 ImageRectOffset = Icon.ImageRectOffset,
                 ImageRectSize = Icon.ImageRectSize,
@@ -8831,6 +8625,7 @@ function Library:CreateWindow(WindowInfo)
             TitleHolder.AbsoluteSize.X - (WindowInfo.Icon and WindowInfo.IconSize.X.Offset + 6 or 0) - 12
         )
         WindowTitle = New("TextLabel", {
+            Name = "BrandTitle", TextXAlignment = Enum.TextXAlignment.Left,
             BackgroundTransparency = 1,
             Size = UDim2.new(0, X, 1, 0),
             Text = WindowInfo.Title,
@@ -8840,128 +8635,48 @@ function Library:CreateWindow(WindowInfo)
 
         --// Top Right Bar \\--
         RightWrapper = New("Frame", {
-            AnchorPoint = Vector2.new(1, 0.5),
-            BackgroundTransparency = 1,
-            Position = UDim2.new(1, -49, 0.5, 0),
-            Size = UDim2.new(1, -InitialLeftWidth - 57 - 1, 1, -16),
-            Parent = TopBar,
+            AnchorPoint = Vector2.new(1, 0.5), BackgroundTransparency = 1,
+            Position = UDim2.new(1, -44, 0.5, 0), Size = UDim2.new(1, -224, 1, -12), Parent = TopBar,
         })
-
-        New("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            HorizontalAlignment = Enum.HorizontalAlignment.Left,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-            Padding = UDim.new(0, 8),
-            Parent = RightWrapper,
-        })
-
         CurrentTabInfo = New("Frame", {
-            Size = UDim2.fromScale(WindowInfo.DisableSearch and 1 or 0.5, 1),
-            Visible = false,
-            BackgroundTransparency = 1,
-            Parent = RightWrapper,
+            Size = UDim2.new(1, -200, 1, 0), Visible = true, BackgroundTransparency = 1, Parent = RightWrapper,
         })
-
-        New("UIFlexItem", {
-            FlexMode = Enum.UIFlexMode.Grow,
-            Parent = CurrentTabInfo,
+        HeaderDot = New("Frame", {
+            Name = "LiveStatus", BackgroundColor3 = Library.StatusColors.green, BorderSizePixel = 0,
+            AnchorPoint = Vector2.new(0,0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.fromOffset(7,7), Parent = CurrentTabInfo,
         })
-
-        New("UIListLayout", {
-            FillDirection = Enum.FillDirection.Vertical,
-            HorizontalAlignment = Enum.HorizontalAlignment.Left,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-            Parent = CurrentTabInfo,
-        })
-
-        New("UIPadding", {
-            PaddingBottom = UDim.new(0, 8),
-            PaddingLeft = UDim.new(0, 8),
-            PaddingRight = UDim.new(0, 8),
-            PaddingTop = UDim.new(0, 8),
-            Parent = CurrentTabInfo,
-        })
-
+        New("UICorner", {CornerRadius=UDim.new(1,0), Parent=HeaderDot})
         CurrentTabLabel = New("TextLabel", {
-            BackgroundTransparency = 1,
-            Size = UDim2.fromScale(1, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
-            Text = "",
-            TextSize = 14,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            Parent = CurrentTabInfo,
+            Name = "CurrentPage", BackgroundTransparency = 1, Position = UDim2.fromOffset(24, 0),
+            Size = UDim2.new(1, -24, 0.55, 0), Text = "Main", TextSize = 14,
+            TextXAlignment = Enum.TextXAlignment.Left, Parent = CurrentTabInfo,
         })
-
         CurrentTabDescription = New("TextLabel", {
-            BackgroundTransparency = 1,
-            Size = UDim2.fromScale(1, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
-            Text = "",
-            TextWrapped = true,
-            TextSize = 14,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTransparency = 0.5,
-            Parent = CurrentTabInfo,
+            BackgroundTransparency = 1, Position = UDim2.new(0,24,0.55,0), Size = UDim2.new(1,-24,0.45,0),
+            Text = "Ready", TextSize = 11, TextTransparency = 0.4,
+            TextXAlignment = Enum.TextXAlignment.Left, Parent = CurrentTabInfo,
         })
+        HeaderClock = New("TextLabel", {
+            Name = "Clock", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1,0.5),
+            Position = UDim2.new(1,-4,0.5,0), Size = UDim2.fromOffset(190,20), TextSize = 12,
+            TextTransparency = 0.35, TextXAlignment = Enum.TextXAlignment.Right, Parent = RightWrapper,
+        })
+        UpdateHeaderClock(HeaderClock, HeaderClockStacked)
+        task.spawn(function()
+            while not Library.Unloaded and HeaderClock.Parent do
+                if Library.Toggled and Library.IsRobloxFocused then
+                    UpdateHeaderClock(HeaderClock, HeaderClockStacked)
+                end
+                task.wait(1)
+            end
+        end)
 
-        SearchBox = New("TextBox", {
-            BackgroundColor3 = "MainColor",
-            PlaceholderText = "Search",
-            Size = WindowInfo.SearchbarSize,
-            TextScaled = true,
-            Visible = not (WindowInfo.DisableSearch or false),
-            Parent = RightWrapper,
+        local minimize = New("TextButton", {
+            Name="Minimize", AnchorPoint=Vector2.new(1,.5), BackgroundTransparency=1,
+            Position=UDim2.new(1,-8,.5,0), Size=UDim2.fromOffset(28,28),
+            Text="−",TextSize=22,TextTransparency=.4,Parent=TopBar,
         })
-        New("UIFlexItem", {
-            FlexMode = Enum.UIFlexMode.Shrink,
-            Parent = SearchBox,
-        })
-        table.insert(
-            Library.Corners,
-            New("UICorner", {
-                CornerRadius = UDim.new(0, WindowInfo.CornerRadius),
-                Parent = SearchBox,
-            })
-        )
-        New("UIPadding", {
-            PaddingBottom = UDim.new(0, 8),
-            PaddingLeft = UDim.new(0, 8),
-            PaddingRight = UDim.new(0, 8),
-            PaddingTop = UDim.new(0, 8),
-            Parent = SearchBox,
-        })
-        New("UIStroke", {
-            Color = "OutlineColor",
-            Parent = SearchBox,
-        })
-
-        local SearchIcon = Library:GetIcon("search")
-        if SearchIcon then
-            New("ImageLabel", {
-                Image = SearchIcon.Url,
-                ImageColor3 = "FontColor",
-                ImageRectOffset = SearchIcon.ImageRectOffset,
-                ImageRectSize = SearchIcon.ImageRectSize,
-                ImageTransparency = 0.5,
-                Size = UDim2.fromScale(1, 1),
-                SizeConstraint = Enum.SizeConstraint.RelativeYY,
-                Parent = SearchBox,
-            })
-        end
-
-        if MoveIcon then
-            New("ImageLabel", {
-                AnchorPoint = Vector2.new(1, 0.5),
-                Image = MoveIcon.Url,
-                ImageColor3 = "OutlineColor",
-                ImageRectOffset = MoveIcon.ImageRectOffset,
-                ImageRectSize = MoveIcon.ImageRectSize,
-                Position = UDim2.new(1, -10, 0.5, 0),
-                Size = UDim2.fromOffset(28, 28),
-                SizeConstraint = Enum.SizeConstraint.RelativeYY,
-                Parent = TopBar,
-            })
-        end
+        Library:GiveSignal(minimize.MouseButton1Click:Connect(function() Window:Toggle(false) end))
 
         --// Bottom Bar \\--
         BottomBackground = New("Frame", {
@@ -9023,7 +8738,7 @@ function Library:CreateWindow(WindowInfo)
             end)
         end
 
-        New("ImageLabel", {
+        if ResizeButton then New("ImageLabel", {
             Image = ResizeIcon and ResizeIcon.Url or "",
             ImageColor3 = "FontColor",
             ImageRectOffset = ResizeIcon and ResizeIcon.ImageRectOffset or Vector2.zero,
@@ -9032,7 +8747,7 @@ function Library:CreateWindow(WindowInfo)
             Position = UDim2.fromOffset(2, 2),
             Size = UDim2.new(1, -4, 1, -4),
             Parent = ResizeButton,
-        })
+        }) end
 
         --// Tabs \\--
         Tabs = New("ScrollingFrame", {
@@ -9072,7 +8787,7 @@ function Library:CreateWindow(WindowInfo)
     end
 
     --// Window Table \\--
-    local Window = {
+    Window = {
         Glow = Glow,
     }
     local Fading = false
@@ -9212,12 +8927,12 @@ function Library:CreateWindow(WindowInfo)
 
         if typeof(TabTransitionTime) == "number" then
             local TweenInfo = TweenInfo.new(
-                math.max(0, TabTransitionTime or 0.22),
-                Enum.EasingStyle.Quad,
+                math.max(0, TabTransitionTime or 0.18),
+                Enum.EasingStyle.Quart,
                 Enum.EasingDirection.Out
             )
 
-            WindowInfo.TabTransitionInfo = TweenInfo
+            WindowInfo.TabTransitionTime = TabTransitionTime
             Library.TabTransitionInfo = TweenInfo
         end
 
@@ -9234,6 +8949,7 @@ function Library:CreateWindow(WindowInfo)
             WindowInfo.TabSwipeFrom = TabSwipeFrom
             Library.TabSwipeFrom = TabSwipeFrom
         end
+        Library:RefreshStatusMotion()
     end
 
     local function ApplyCompact()
@@ -9322,7 +9038,9 @@ function Library:CreateWindow(WindowInfo)
     local haloGradient = gradient:Clone()
     haloGradient.Parent = halo
     function Window:SetRainbowBorder(value)
-        borderEnabled = value == true
+        local enabled = value == true
+        if enabled == borderEnabled then return end
+        borderEnabled = enabled
         border.Enabled = borderEnabled
         halo.Enabled = borderEnabled
         if borderConnection then borderConnection:Disconnect() borderConnection = nil end
@@ -9333,7 +9051,7 @@ function Library:CreateWindow(WindowInfo)
                     if borderConnection then borderConnection:Disconnect() borderConnection = nil end
                     return
                 end
-                if not Library.Toggled then return end
+                if not Library.Toggled or not Library.IsRobloxFocused then return end
                 accumulator += dt
                 if accumulator < 1/30 then return end
                 borderPhase = (borderPhase + accumulator * 40) % 360
@@ -9355,16 +9073,29 @@ function Library:CreateWindow(WindowInfo)
         Library.BonesTouch = touch
         Library.BonesHorizontal = false
         local sidebar = math.clamp(math.floor(width * 0.20), 104, 160)
-        local header = 44
+        local header = 54
         local titleWidth = sidebar
         TopBar.Size = UDim2.new(1, 0, 0, header)
         TitleHolder.Size = UDim2.new(0, titleWidth, 1, 0)
-        WindowTitle.Size = UDim2.new(1, WindowInfo.Icon and -38 or -12, 1, -12)
+        WindowIcon.AnchorPoint = Vector2.new(0,0.5)
+        WindowIcon.Position = UDim2.new(0,8,0.5,-2)
+        WindowIcon.Size = UDim2.fromOffset(sidebar < 130 and 26 or 30, sidebar < 130 and 26 or 30)
+        local titleInset = WindowInfo.Icon and (sidebar < 130 and 39 or 44) or 12
+        WindowTitle.AnchorPoint = Vector2.new(0,0.5)
+        WindowTitle.Position = UDim2.new(0,titleInset,0.5,-2)
+        WindowTitle.Size = UDim2.new(1,-titleInset-6,0,24)
         Library:FitSingleLine(WindowTitle, 18)
         Library:FitSingleLine(FooterLabel, 13)
         WindowTitle.Visible, WindowIcon.Visible = true, WindowInfo.Icon ~= nil
-        RightWrapper.Position = UDim2.new(1, -52, 0.5, 0)
-        RightWrapper.Size = UDim2.new(1, -titleWidth - 60, 1, -12)
+        RightWrapper.Position = UDim2.new(1, -44, 0.5, 0)
+        RightWrapper.Size = UDim2.new(1, -titleWidth - 52, 1, -12)
+        HeaderClockStacked = width < 760
+        local clockWidth = HeaderClockStacked and 100 or 190
+        HeaderClock.Size = UDim2.fromOffset(clockWidth, HeaderClockStacked and 36 or 20)
+        HeaderClock.TextSize = HeaderClockStacked and 11 or 12
+        UpdateHeaderClock(HeaderClock, HeaderClockStacked)
+        CurrentTabInfo.Size = UDim2.new(1, -clockWidth-12, 1, 0)
+        CurrentTabInfo.Visible = width >= 520
         DividerLine.Visible = true
         DividerLine.Position = UDim2.fromOffset(sidebar, header)
         DividerLine.Size = UDim2.new(0, 1, 1, -header - 20)
@@ -9380,7 +9111,7 @@ function Library:CreateWindow(WindowInfo)
         for _, entry in ipairs(Library.TabButtons) do
             if entry.Label and entry.Label.Parent.Visible then visibleCount += 1 end
         end
-        local rowHeight = touch and 44 or 40
+        local rowHeight = touch and 46 or 42
         local visibleIndex = 0
         for _, entry in ipairs(Library.TabButtons) do
             local button = entry.Label and entry.Label.Parent
@@ -9445,7 +9176,16 @@ function Library:CreateWindow(WindowInfo)
         end
         Window:RefreshResponsive()
     end
-    Library:GiveSignal(MainFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() Window:RefreshResponsive() end))
+    local responsiveQueued = false
+    function Window:QueueResponsive()
+        if responsiveQueued or Library.Unloaded then return end
+        responsiveQueued = true
+        task.defer(function()
+            responsiveQueued = false
+            if not Library.Unloaded and MainFrame.Parent then Window:RefreshResponsive() end
+        end)
+    end
+    Library:GiveSignal(MainFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() Window:QueueResponsive() end))
     Library:GiveSignal(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
         if override then return end
         local size = workspace.CurrentCamera.ViewportSize
@@ -9453,29 +9193,32 @@ function Library:CreateWindow(WindowInfo)
         if size.X < 280 or size.Y < 220 then return end
         local scale = math.max(0.1, Library.DPIScale)
         local maxWidth, maxHeight = (size.X - 16) / scale, (size.Y - 16) / scale
-        MainFrame.Size = UDim2.fromOffset(math.clamp(MainFrame.Size.X.Offset, math.min(280, maxWidth), maxWidth), math.clamp(MainFrame.Size.Y.Offset, math.min(220, maxHeight), maxHeight))
+        MainFrame.Size = WindowInfo.FixedSize and Library:GetDeviceWindowSize(size, Library.IsMobile)
+            or UDim2.fromOffset(math.clamp(MainFrame.Size.X.Offset, math.min(280, maxWidth), maxWidth), math.clamp(MainFrame.Size.Y.Offset, math.min(220, maxHeight), maxHeight))
         local x, y = MainFrame.AbsolutePosition.X, MainFrame.AbsolutePosition.Y
         if x < 0 or y < 0 or x + MainFrame.AbsoluteSize.X > size.X or y + MainFrame.AbsoluteSize.Y > size.Y then
             MainFrame.Position = UDim2.new(0.5, -MainFrame.Size.X.Offset/2, 0.5, -MainFrame.Size.Y.Offset/2)
         end
-        Window:RefreshResponsive()
+        Window:QueueResponsive()
     end))
 
-    function Window:ShowTabInfo(Name, Description)
+    function Window:ShowTabInfo(Name, Description, Tab)
         CurrentTabLabel.Text = Name
-        CurrentTabDescription.Text = Description
-
-        if IsDefaultSearchbarSize then
-            SearchBox.Size = UDim2.fromScale(0.5, 1)
-        end
-        CurrentTabInfo.Visible = true
+        Window:SetLiveStatus(Tab and Tab.LiveStatus or Description, Tab and Tab.LiveStatusColor or "gray")
     end
 
-    function Window:HideTabInfo()
-        CurrentTabInfo.Visible = false
-        if IsDefaultSearchbarSize then
-            SearchBox.Size = UDim2.fromScale(1, 1)
-        end
+    function Window:HideTabInfo() end
+    function Window:SetLiveStatus(text, state)
+        if Library.Unloaded then return end
+        text = tostring(text or "Ready")
+        if CurrentTabDescription.Text ~= text then CurrentTabDescription.Text = text end
+        local color = Library.StatusColors[state] or Library.StatusColors.gray
+        if HeaderDot.BackgroundColor3 ~= color then HeaderDot.BackgroundColor3 = color end
+    end
+    function Window:SetTabStatus(Tab, text, state)
+        if Library.Unloaded then return end
+        Tab.LiveStatus, Tab.LiveStatusColor = tostring(text or "Ready"), state
+        if Library.ActiveTab == Tab then Window:SetLiveStatus(Tab.LiveStatus, state) end
     end
 
     function Window:AddTab(...)
@@ -9509,13 +9252,14 @@ function Library:CreateWindow(WindowInfo)
         Icon = Library:GetCustomIcon(Icon)
         do
             TabButton = New("TextButton", {
-                BackgroundColor3 = "MainColor",
+                BackgroundColor3 = "TabColor",
                 BackgroundTransparency = 1,
                 Size = UDim2.new(1, 0, 0, 40),
                 Text = "",
                 LayoutOrder = Order,
                 Parent = Tabs,
             })
+            New("UICorner", { CornerRadius = UDim.new(0, 7), Parent = TabButton })
             local ButtonPadding = New("UIPadding", {
                 PaddingBottom = UDim.new(0, IsCompact and 6 or 11),
                 PaddingLeft = UDim.new(0, IsCompact and 6 or 12),
@@ -9907,7 +9651,7 @@ function Library:CreateWindow(WindowInfo)
 
             do
                 TabboxHolder = New("Frame", {
-                    BackgroundColor3 = "BackgroundColor",
+                    BackgroundColor3 = "CardColor",
                     Size = UDim2.fromScale(1, 0),
                     Parent = BoxHolder,
                 })
@@ -10234,7 +9978,7 @@ function Library:CreateWindow(WindowInfo)
 
             do
                 GroupboxHolder = New("Frame", {
-                    BackgroundColor3 = "BackgroundColor",
+                    BackgroundColor3 = "CardColor",
                     Size = UDim2.fromScale(1, 0),
                     Parent = BoxHolder,
                 })
@@ -10246,6 +9990,11 @@ function Library:CreateWindow(WindowInfo)
                     })
                 )
                 Library:AddOutline(GroupboxHolder)
+                local CardAccent = New("Frame", {
+                    Name = "CardAccent", BackgroundColor3 = "AccentColor", BorderSizePixel = 0,
+                    Position = UDim2.fromOffset(12, 11), Size = UDim2.fromOffset(3, 12), Parent = GroupboxHolder,
+                })
+                New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = CardAccent })
 
                 GroupboxLine = Library:MakeLine(GroupboxHolder, {
                     Position = UDim2.fromOffset(0, 34),
@@ -10254,6 +10003,7 @@ function Library:CreateWindow(WindowInfo)
 
                 local BoxIcon = Library:GetCustomIcon(Info.IconName)
                 if BoxIcon then
+                    CardAccent.Visible = false
                     New("ImageLabel", {
                         Image = BoxIcon.Url,
                         ImageColor3 = BoxIcon.Custom and "WhiteColor" or "AccentColor",
@@ -10267,10 +10017,11 @@ function Library:CreateWindow(WindowInfo)
 
                 GroupboxLabel = New("TextLabel", {
                     BackgroundTransparency = 1,
-                    Position = UDim2.fromOffset(BoxIcon and 24 or 0, 0),
-                    Size = UDim2.new(1, 0, 0, 34),
-                    Text = Info.Name,
-                    TextSize = 15,
+                    Position = UDim2.fromOffset(BoxIcon and 26 or 8, 0),
+                    Size = UDim2.new(1, BoxIcon and -26 or -8, 0, 34),
+                    Text = tostring(Info.Name):upper(),
+                    TextSize = 13,
+                    FontFace = Font.fromEnum(Enum.Font.GothamBold),
                     TextXAlignment = Enum.TextXAlignment.Left,
                     Parent = GroupboxHolder,
                 })
@@ -10280,7 +10031,7 @@ function Library:CreateWindow(WindowInfo)
                     Parent = GroupboxLabel,
                 })
 
-                Library:FitSingleLine(GroupboxLabel, 15)
+                Library:FitSingleLine(GroupboxLabel, 13)
                 if Info.DisableCollapsing ~= true then
                     GroupboxCollapseArrow = New("ImageButton", {
                         Image = ArrowIcon and ArrowIcon.Url or "",
@@ -10308,8 +10059,8 @@ function Library:CreateWindow(WindowInfo)
                 })
                 New("UIPadding", {
                     PaddingBottom = UDim.new(0, 7),
-                    PaddingLeft = UDim.new(0, 7),
-                    PaddingRight = UDim.new(0, 7),
+                    PaddingLeft = UDim.new(0, 12),
+                    PaddingRight = UDim.new(0, 12),
                     PaddingTop = UDim.new(0, 7),
                     Parent = GroupboxContainer,
                 })
@@ -10454,9 +10205,6 @@ function Library:CreateWindow(WindowInfo)
                 Groupbox.Visible = Visible
                 BoxHolder.Visible = Visible
 
-                if Visible == true and Library.Searching then
-                    Library:UpdateSearch(Library.SearchText)
-                end
             end
 
             function Groupbox:Show()
@@ -10525,7 +10273,6 @@ function Library:CreateWindow(WindowInfo)
             if Library.ActiveTab then
                 Library.ActiveTab:Hide()
             end
-
             TweenService:Create(TabButton, Library.TweenInfo, {
                 BackgroundTransparency = 0,
             }):Play()
@@ -10538,18 +10285,13 @@ function Library:CreateWindow(WindowInfo)
                 }):Play()
             end
 
-            if Description then
-                Window:ShowTabInfo(Name, Description)
-            end
+            Window:ShowTabInfo(Name, Description or "Ready", Tab)
 
             Library:PlayTabAnimation(TabCanvas, true)
             Tab:RefreshSides()
 
             Library.ActiveTab = Tab
 
-            if Library.Searching then
-                Library:UpdateSearch(Library.SearchText)
-            end
         end
 
         function Tab:Hide()
@@ -10915,17 +10657,12 @@ function Library:CreateWindow(WindowInfo)
 
             Library:PlayTabAnimation(TabCanvas, true)
 
-            if Description then
-                Window:ShowTabInfo(Name, Description)
-            end
+            Window:ShowTabInfo(Name, Description or "Ready", Tab)
 
             Tab:RefreshSides()
 
             Library.ActiveTab = Tab
 
-            if Library.Searching then
-                Library:UpdateSearch(Library.SearchText)
-            end
         end
 
         function Tab:Hide()
@@ -11508,6 +11245,7 @@ function Library:CreateWindow(WindowInfo)
         else
             Library.Toggled = not Library.Toggled
         end
+        Library:RefreshStatusMotion()
 
         if Library.Animations and Library.Animations.ToggleWindow == true then
             local FadeTime = Library.WindowAnimationInfo.Time
@@ -11555,7 +11293,7 @@ function Library:CreateWindow(WindowInfo)
             ModalElement.Modal = Library.Toggled
         end
 
-        if Library.Toggled and not Library.IsMobile then
+        if Library.Toggled and not Library.IsMobile and Library.ShowCustomCursor then
             local OldMouseIconEnabled = UserInputService.MouseIconEnabled
             local ShowCursorBinding = Library.ShowCursorBinding
             pcall(function()
@@ -11714,10 +11452,6 @@ function Library:CreateWindow(WindowInfo)
     end
 
     --// Execution \\--
-    Library:GiveSignal(SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-        Library:UpdateSearch(SearchBox.Text)
-    end))
-
     Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input: InputObject)
         if Library.Unloaded then
             return
@@ -12457,7 +12191,10 @@ Library:GiveSignal(Teams.ChildAdded:Connect(OnTeamChange))
 Library:GiveSignal(Teams.ChildRemoved:Connect(OnTeamChange))
 
 function Library:Unload()
+    if Library.Unloaded then return end
     Library.Unloaded = true
+    if StatusMotionConnection then StatusMotionConnection:Disconnect() StatusMotionConnection = nil end
+    table.clear(Library.BonesFlowEntries)
 
     --// Disconnect connections
     for Index = #Library.Signals, 1, -1 do
@@ -12531,6 +12268,7 @@ function Library:Unload()
 
     table.clear(TransparencyCache)
     table.clear(ActiveTabTweens)
+    table.clear(TabBaseZIndices)
     
     Library.Toggle = function(...) end
     Library.ScreenGui = nil
