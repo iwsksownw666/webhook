@@ -215,8 +215,8 @@ local Library = {
     --// Animations \\--
     TweenInfo = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 
-    TabTransitionInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-    TabSwipeOffset = 8,
+    TabTransitionInfo = TweenInfo.new(0.12, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+    TabSwipeOffset = 6,
     TabSwipeFrom = "right",
 
     WindowAnimationInfo = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -414,8 +414,8 @@ local Templates = {
             KeyPicker = false
         },
 
-        TabTransitionTime = 0.18,
-        TabSwipeOffset = 8,
+        TabTransitionTime = 0.12,
+        TabSwipeOffset = 6,
         TabSwipeFrom = "right"
     },
     Dialog = {
@@ -1440,7 +1440,7 @@ local TransparencyCache = {}
 local ActiveTabTweens = setmetatable({}, { __mode = "k" })
 local TabBaseZIndices = setmetatable({}, { __mode = "k" })
 
-function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnComplete: (() -> ())?)
+function Library:PlayTabAnimation(TabCanvas: GuiObject, Showing: boolean, OnComplete: (() -> ())?)
     if not TabCanvas or not TabCanvas.Parent or Library.Unloaded then
         if OnComplete then
             OnComplete()
@@ -1458,12 +1458,13 @@ function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnCo
     local BaseZIndex = TabBaseZIndices[TabCanvas] or TabCanvas.ZIndex
     TabBaseZIndices[TabCanvas] = BaseZIndex
     TabCanvas.Interactable = Showing
+    if TabCanvas:IsA("CanvasGroup") then TabCanvas.GroupTransparency = 0 end
     local function RefreshMotion()
         if Library.RefreshStatusMotion then Library:RefreshStatusMotion() end
     end
-    if not (Library.Animations and Library.Animations.TabSwitch) then
+    -- Exit synchronously: only the selected page ever remains on screen.
+    if not Showing or not (Library.Animations and Library.Animations.TabSwitch) then
         TabCanvas.Visible = Showing
-        TabCanvas.GroupTransparency = Showing and 0 or 1
         TabCanvas.Position = UDim2.fromScale(0, 0)
         TabCanvas.ZIndex = BaseZIndex
         RefreshMotion()
@@ -1475,8 +1476,8 @@ function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnCo
         return
     end
 
-    local TransitionInfo = Library.TabTransitionInfo or TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-    local Offset = Library.TabSwipeOffset or 8
+    local TransitionInfo = Library.TabTransitionInfo or TweenInfo.new(0.12, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+    local Offset = Library.TabSwipeOffset or 6
     local SwipeFrom = string.lower(Library.TabSwipeFrom or "right")
     local X, Y = 0, 0
     if SwipeFrom == "left" then X = -Offset
@@ -1485,22 +1486,17 @@ function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnCo
     else Y = Offset end
 
     if Showing then
-        -- Reversing a fade continues from the pixels currently on screen.
+        -- Show content immediately; animate only its small entrance offset.
         if not TabCanvas.Visible then
-            TabCanvas.GroupTransparency = 1
             TabCanvas.Position = UDim2.fromOffset(X, Y)
         end
         TabCanvas.ZIndex = BaseZIndex + 1
         TabCanvas.Visible = true
-    else
-        TabCanvas.ZIndex = BaseZIndex
-        TransitionInfo = TweenInfo.new(math.min(0.10, TransitionInfo.Time), Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
     end
     RefreshMotion()
 
     local Tween = TweenService:Create(TabCanvas, TransitionInfo, {
-        GroupTransparency = Showing and 0 or 1,
-        Position = Showing and UDim2.fromScale(0, 0) or UDim2.fromOffset(-X * 0.35, -Y * 0.35),
+        Position = UDim2.fromScale(0, 0),
     })
     ActiveTabTweens[TabCanvas] = Tween
     local Connection; Connection = Tween.Completed:Connect(function(PlaybackState)
@@ -2610,7 +2606,7 @@ function Library:GetBrandIcon()
 end
 -- END BONES BRAND ASSET
 
-Library.BonesRevision = "3.99"
+Library.BonesRevision = "4.00"
 Library.StatusColors = {
     green = Color3.fromRGB(67, 207, 147),
     yellow = Color3.fromRGB(241, 191, 89),
@@ -8465,11 +8461,11 @@ function Library:CreateWindow(WindowInfo)
     
     Library.Animations = WindowInfo.Animations
     Library.TabTransitionInfo = TweenInfo.new(
-        math.max(0, WindowInfo.TabTransitionTime or 0.18),
+        math.max(0, WindowInfo.TabTransitionTime or 0.12),
         Enum.EasingStyle.Quart,
         Enum.EasingDirection.Out
     )
-    Library.TabSwipeOffset = math.max(1, WindowInfo.TabSwipeOffset or 8)
+    Library.TabSwipeOffset = math.max(1, WindowInfo.TabSwipeOffset or 6)
     Library.TabSwipeFrom = WindowInfo.TabSwipeFrom or "right"
 
     local MainFrame
@@ -8927,7 +8923,7 @@ function Library:CreateWindow(WindowInfo)
 
         if typeof(TabTransitionTime) == "number" then
             local TweenInfo = TweenInfo.new(
-                math.max(0, TabTransitionTime or 0.18),
+                math.max(0, TabTransitionTime or 0.12),
                 Enum.EasingStyle.Quart,
                 Enum.EasingDirection.Out
             )
@@ -9137,7 +9133,7 @@ function Library:CreateWindow(WindowInfo)
         end
         Container.Position = UDim2.new(1, 0, 0, header + 1)
         Container.Size = UDim2.new(1, -sidebar - 1, 1, -header - 21)
-        for _, tab in ipairs(Library.Tabs) do if tab.RefreshSides then tab:RefreshSides() end end
+        for _, tab in pairs(Library.Tabs) do if tab.RefreshSides then tab:RefreshSides() end end
         for control, fit in pairs(Library.BonesResponsiveControls) do if not control.Destroyed then fit() end end
         if not reflowQueued then
             reflowQueued = true
@@ -9313,10 +9309,9 @@ function Library:CreateWindow(WindowInfo)
             end)
 
             --// Tab Canvas \\--
-            TabCanvas = New("CanvasGroup", {
+            TabCanvas = New("Frame", {
                 BackgroundTransparency = 1,
                 ClipsDescendants = true,
-                GroupTransparency = 0,
                 Size = UDim2.fromScale(1, 1),
                 Visible = false,
                 Parent = Container,
@@ -9587,6 +9582,8 @@ function Library:CreateWindow(WindowInfo)
 
         function Tab:RefreshSides()
             local Offset = WarningBoxHolder.Visible and WarningBox.Size.Y.Offset + 8 or 0
+            if Tab.BonesSidesOffset == Offset and not Tab.BonesSidesDirty then return end
+            Tab.BonesSidesOffset, Tab.BonesSidesDirty = Offset, false
             for _, group in pairs(Tab.Groupboxes) do
                 local destination = group.BonesSide == 2 and TabRight or TabLeft
                 if group.BoxHolder.Parent ~= destination then group.BoxHolder.Parent = destination end
@@ -10229,6 +10226,7 @@ function Library:CreateWindow(WindowInfo)
             Groupbox.BonesSide = Info.Side
             Groupbox.BoxHolder.LayoutOrder = bonesGroupOrder
             Tab.Groupboxes[Info.Name] = Groupbox
+            Tab.BonesSidesDirty = true
             Tab:RefreshSides()
 
             if Info.Visible == false then
@@ -10288,7 +10286,6 @@ function Library:CreateWindow(WindowInfo)
             Window:ShowTabInfo(Name, Description or "Ready", Tab)
 
             Library:PlayTabAnimation(TabCanvas, true)
-            Tab:RefreshSides()
 
             Library.ActiveTab = Tab
 
@@ -10480,10 +10477,9 @@ function Library:CreateWindow(WindowInfo)
             end)
 
             --// Tab Canvas \\--
-            TabCanvas = New("CanvasGroup", {
+            TabCanvas = New("Frame", {
                 BackgroundTransparency = 1,
                 ClipsDescendants = true,
-                GroupTransparency = 0,
                 Size = UDim2.fromScale(1, 1),
                 Visible = false,
                 Parent = Container,
