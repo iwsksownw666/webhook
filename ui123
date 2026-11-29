@@ -274,7 +274,7 @@ local Library = {
         AccentColor = Color3.fromRGB(202, 120, 232),
         OutlineColor = Color3.fromRGB(48, 44, 60),
         FontColor = Color3.fromRGB(235, 233, 244),
-        Font = Font.fromEnum(Enum.Font.Gotham),
+        Font = Font.fromEnum(Enum.Font.GothamMedium),
 
         RedColor = Color3.fromRGB(255, 50, 50),
         DestructiveColor = Color3.fromRGB(220, 38, 38),
@@ -376,10 +376,11 @@ local Templates = {
 
 
         CornerRadius = 10,
+        OuterCornerRadius = 4,
         NotifySide = "Right",
         ShowCustomCursor = true,
 
-        Font = Enum.Font.Gotham,
+        Font = Enum.Font.GothamMedium,
         ToggleKeybind = Enum.KeyCode.RightControl,
 
         ShowMobileButtons = true,
@@ -2606,7 +2607,7 @@ function Library:GetBrandIcon()
 end
 -- END BONES BRAND ASSET
 
-Library.BonesRevision = "4.00"
+Library.BonesRevision = "4.02"
 Library.StatusColors = {
     green = Color3.fromRGB(67, 207, 147),
     yellow = Color3.fromRGB(241, 191, 89),
@@ -8439,6 +8440,7 @@ function Library:CreateWindow(WindowInfo)
         WindowInfo.Font = Font.fromEnum(WindowInfo.Font :: any)
     end
     WindowInfo.CornerRadius = math.min(WindowInfo.CornerRadius, 20)
+    WindowInfo.OuterCornerRadius = math.clamp(WindowInfo.OuterCornerRadius, 0, 20)
     
     --// Old Naming \\--
     if WindowInfo.Compact ~= nil then
@@ -8513,7 +8515,8 @@ function Library:CreateWindow(WindowInfo)
         table.insert(
             Library.Corners,
             New("UICorner", {
-                CornerRadius = UDim.new(0, WindowInfo.CornerRadius),
+                Name = "WindowOuterCorner",
+                CornerRadius = UDim.new(0, WindowInfo.OuterCornerRadius),
                 Parent = MainFrame,
             })
         )
@@ -8568,7 +8571,8 @@ function Library:CreateWindow(WindowInfo)
         table.insert(
             Library.Corners,
             New("UICorner", {
-                CornerRadius = UDim.new(0, WindowInfo.CornerRadius),
+                Name = "WindowOuterCorner",
+                CornerRadius = UDim.new(0, WindowInfo.OuterCornerRadius),
                 Parent = BackgroundImage,
             })
         )
@@ -8622,6 +8626,7 @@ function Library:CreateWindow(WindowInfo)
         )
         WindowTitle = New("TextLabel", {
             Name = "BrandTitle", TextXAlignment = Enum.TextXAlignment.Left,
+            FontFace = Font.fromEnum(Enum.Font.GothamBold),
             BackgroundTransparency = 1,
             Size = UDim2.new(0, X, 1, 0),
             Text = WindowInfo.Title,
@@ -8700,7 +8705,8 @@ function Library:CreateWindow(WindowInfo)
         table.insert(
             Library.Corners,
             New("UICorner", {
-                CornerRadius = UDim.new(0, WindowInfo.CornerRadius),
+                Name = "WindowOuterCorner",
+                CornerRadius = UDim.new(0, WindowInfo.OuterCornerRadius),
                 Parent = BottomBackground,
             })
         )
@@ -8884,6 +8890,7 @@ function Library:CreateWindow(WindowInfo)
         local HalfCurrent = Library.CornerRadius / 2
 
         for _, UICorner in Library.Corners do
+            if UICorner.Name == "WindowOuterCorner" then continue end
             if UICorner.CornerRadius.Offset == HalfCurrent then
                 UICorner.CornerRadius = RadiusHalf
             else
@@ -8901,7 +8908,7 @@ function Library:CreateWindow(WindowInfo)
         Library.CornerRadius = Radius
         WindowInfo.CornerRadius = Radius
 
-        ResizeButton.Position = UDim2.new(1, -Radius / 4, 0, 0)
+        if ResizeButton then ResizeButton.Position = UDim2.new(1, -Radius / 4, 0, 0) end
         BottomBackground.Size = UDim2.new(1, 0, 0, 20 + Radius)
 
         for _, Tab in Library.Tabs do
