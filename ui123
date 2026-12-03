@@ -287,6 +287,7 @@ local Library = {
 
     --// Registry \\--
     Registry = {},
+    ThemeSurfaces = setmetatable({}, {__mode="k"}),
 	Scales = {},
 	ScalesOffset = {},
 
@@ -909,6 +910,13 @@ local function New(ClassName: string, Properties: { [string]: any }): any
         FillInstance(Templates[ClassName], Instance)
     end
     FillInstance(Properties, Instance)
+    local color=Properties.BackgroundColor3
+    if Instance:IsA("GuiObject") and (color=="CardColor" or color=="MainColor" or color=="BackgroundColor" or Properties.Name=="Main" or Properties.Name=="Container")
+        and Instance.BackgroundTransparency<1 then
+        local surface={Base=Instance.BackgroundTransparency,Role=color=="CardColor" and "card" or color=="MainColor" and "control" or "window"}
+        Library.ThemeSurfaces[Instance]=surface
+        if Library.ApplyThemeSurface then Library:ApplyThemeSurface(Instance,surface) end
+    end
 
     if Properties["Parent"] and not Properties["ZIndex"] then
         pcall(function()
@@ -2607,7 +2615,44 @@ function Library:GetBrandIcon()
 end
 -- END BONES BRAND ASSET
 
-Library.BonesRevision = "4.02"
+Library.BonesRevision = "4.06"
+Library.ThemeNames={"Obsidian","Midnight","Ocean","Rose","Emerald","Liquid Glass"}
+Library.Themes={
+    Obsidian={"0C0B12","1D1B28","14131C","2D253F","CA78E8","302C3C","EBE9F4"},
+    Midnight={"090D16","171E2D","101724","22324B","8CAFFF","2C3C56","EAF0FF"},
+    Ocean={"081419","132932","102027","1A3F50","56D6EC","284751","E7F5F8"},
+    Rose={"170D14","2D1A28","22131E","482739","F29CBD","4D3043","FBEAF3"},
+    Emerald={"091511","172A23","10201A","234434","6BE2AE","2A493C","E8F6EE"},
+    ["Liquid Glass"]={"172334","293D55","20344A","375775","B5DAFF","718CA8","F4F9FF"},
+}
+function Library:ApplyThemeSurface(object,surface)
+    if not object.Parent then return end
+    local glass=self.ActiveThemeName=="Liquid Glass"
+    local amount=self.GlassAmount or .22
+    local transparency=surface.Base
+    if glass then transparency=math.max(transparency,math.min(.65,amount*(surface.Role=="window" and 1 or .72))) end
+    if object.BackgroundTransparency~=transparency then object.BackgroundTransparency=transparency end
+end
+function Library:SetTheme(name,accent,glassAmount)
+    if self.Unloaded then return end
+    name=self.Themes[name] and name or "Obsidian"
+    accent=type(accent)=="string" and accent:gsub("#",""):upper() or ""
+    if not accent:match("^%x%x%x%x%x%x$") then accent="" end
+    glassAmount=math.clamp(tonumber(glassAmount) or .22,0,.6)
+    if self.ActiveThemeName==name and self.ThemeAccent==accent and self.GlassAmount==glassAmount then return end
+    self.ActiveThemeName,self.ThemeAccent,self.GlassAmount=name,accent,glassAmount
+    local keys={"BackgroundColor","MainColor","CardColor","TabColor","AccentColor","OutlineColor","FontColor"}
+    for index,key in ipairs(keys) do self.Scheme[key]=Color3.fromHex(self.Themes[name][index]) end
+    if accent~="" then self.Scheme.AccentColor=Color3.fromHex(accent) end
+    self:UpdateColorsUsingRegistry()
+    for object,surface in pairs(self.ThemeSurfaces) do self:ApplyThemeSurface(object,surface) end
+    for _,entry in ipairs(self.TabButtons) do
+        if entry.Icon and entry.Icon.Parent then
+            entry.Icon.ImageColor3=self.ActiveTab and self.ActiveTab.Button==entry.Icon.Parent and self.Scheme.AccentColor or self.Scheme.FontColor
+        end
+    end
+    if self.Window and self.Window.RefreshGlass then self.Window:RefreshGlass() end
+end
 Library.StatusColors = {
     green = Color3.fromRGB(67, 207, 147),
     yellow = Color3.fromRGB(241, 191, 89),
@@ -4638,6 +4683,34 @@ do
         return Label
     end
 
+    function Funcs:AddLogView()
+        local group=self
+        local holder=New("Frame",{Name="RuntimeLog",BackgroundColor3="MainColor",Size=UDim2.new(1,0,0,340),Parent=group.Container})
+        New("UICorner",{CornerRadius=UDim.new(0,5),Parent=holder})
+        local scroll=New("ScrollingFrame",{
+            Name="LogScroll",BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(10,10),
+            Size=UDim2.new(1,-20,1,-20),AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.fromOffset(0,0),
+            ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=3,ScrollBarImageTransparency=.4,Parent=holder,
+        })
+        local label=New("TextLabel",{
+            Name="LogText",BackgroundTransparency=1,Size=UDim2.new(1,-8,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+            Text="No events yet",TextSize=13,TextWrapped=true,RichText=true,TextXAlignment=Enum.TextXAlignment.Left,
+            TextYAlignment=Enum.TextYAlignment.Top,Parent=scroll,
+        })
+        local view={Holder=holder,Scroll=scroll,TextLabel=label,Type="LogView",Destroyed=false,Visible=true}
+        function view:SetText(text)
+            if self.Destroyed or label.Text==text then return end
+            label.Text=text
+        end
+        function view:Destroy()
+            if self.Destroyed then return end
+            self.Destroyed=true holder:Destroy()
+        end
+        table.insert(group.Elements,view)
+        group:Resize()
+        return view
+    end
+
     function Funcs:AddStatRow(definitions)
         if self.Destroyed or #definitions == 0 then return {} end
         local group, entries = self, {}
@@ -5392,7 +5465,10 @@ do
             Parent = Switch,
         })
         local SwitchGradient = New("UIGradient", {
-            Color = ColorSequence.new(Color3.fromRGB(255, 122, 181), Color3.fromRGB(176, 125, 246)),
+            Color = function()
+                local accent=Library.Scheme.AccentColor
+                return ColorSequence.new(accent:Lerp(Color3.new(1,1,1),.18),accent:Lerp(Color3.fromRGB(105,91,220),.25))
+            end,
             Enabled = false,
             Parent = Switch,
         })
@@ -8490,6 +8566,8 @@ function Library:CreateWindow(WindowInfo)
     local FooterLabel
     local TopBar
     local Window
+    local TrailLayer, SelectionTrail, TrailTween
+    local TrailEnabled,TrailDuration,TrailStrength=true,.16,.13
 
     local InitialLeftWidth = 160
     local IsCompact = WindowInfo.SidebarCompacted
@@ -8762,8 +8840,22 @@ function Library:CreateWindow(WindowInfo)
             Parent = MainFrame,
         })
         New("UIListLayout", {
+            Padding = UDim.new(0, 6),
             Parent = Tabs,
         })
+        New("UIPadding", {
+            PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),
+            PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,6),Parent=Tabs,
+        })
+        TrailLayer = New("Frame", {
+            Name="TabTrailLayer",BackgroundTransparency=1,ClipsDescendants=true,
+            Position=Tabs.Position,Size=Tabs.Size,ZIndex=Tabs.ZIndex+2,Parent=MainFrame,
+        })
+        SelectionTrail = New("Frame", {
+            Name="SelectionTrail",BackgroundColor3="AccentColor",BackgroundTransparency=1,
+            BorderSizePixel=0,Visible=false,Parent=TrailLayer,
+        })
+        New("UICorner",{CornerRadius=UDim.new(0,7),Parent=SelectionTrail})
 
         --// Container \\--
         Container = New("Frame", {
@@ -8792,15 +8884,60 @@ function Library:CreateWindow(WindowInfo)
     Window = {
         Glow = Glow,
     }
+    function Window:PlayTabTrail(Previous, Target)
+        local old=TrailTween
+        TrailTween=nil
+        if old then StopTween(old,true) end
+        if not TrailEnabled or TrailStrength<=0 or not Previous or not Previous.Parent or not Target or not Target.Parent or not Library.Animations.TabSwitch then
+            SelectionTrail.Visible=false return
+        end
+        local scale=math.max(.1,Library.DPIScale)
+        local origin=TrailLayer.AbsolutePosition
+        local function position(button)
+            return UDim2.fromOffset((button.AbsolutePosition.X-origin.X)/scale,(button.AbsolutePosition.Y-origin.Y)/scale)
+        end
+        SelectionTrail.Position=position(Previous)
+        SelectionTrail.Size=UDim2.fromOffset(Previous.AbsoluteSize.X/scale,Previous.AbsoluteSize.Y/scale)
+        SelectionTrail.BackgroundTransparency=1-TrailStrength
+        SelectionTrail.Visible=true
+        local tween=TweenService:Create(SelectionTrail,TweenInfo.new(TrailDuration,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{
+            Position=position(Target),Size=UDim2.fromOffset(Target.AbsoluteSize.X/scale,Target.AbsoluteSize.Y/scale),BackgroundTransparency=1,
+        })
+        TrailTween=tween
+        local connection;connection=tween.Completed:Connect(function()
+            connection:Disconnect()
+            if TrailTween~=tween then return end
+            TrailTween=nil SelectionTrail.Visible=false
+        end)
+        tween:Play()
+    end
+    function Window:SetTrailStyle(enabled,duration,strength)
+        enabled=enabled~=false
+        duration=math.clamp(tonumber(duration) or .16,.08,.6)
+        strength=math.clamp(tonumber(strength) or .13,0,.5)
+        if TrailEnabled==enabled and TrailDuration==duration and TrailStrength==strength then return end
+        TrailEnabled,TrailDuration,TrailStrength=enabled,duration,strength
+        Window:PlayTabTrail(nil,nil)
+    end
+    Library:GiveSignal(Tabs:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+        if TrailTween then Window:PlayTabTrail(nil,nil) end
+    end))
+    Library:OnUnload(function()
+        local tween=TrailTween TrailTween=nil
+        if tween then StopTween(tween,true) end
+    end)
     local Fading = false
 
+    local CornerFactors=setmetatable({}, {__mode="k"})
     local function SetUICorner(UICorner, Corner, HalfCurrent, HalfValue, Value)
         local Current = UICorner[Corner]
-        if Current.Offset == 0 and Current.Scale == 0 then
+        local factors=CornerFactors[UICorner]
+        if not factors then factors={} CornerFactors[UICorner]=factors end
+        if Current.Offset == 0 and Current.Scale == 0 and factors[Corner]==nil then
             return
         end
-
-        UICorner[Corner] = Current.Offset == HalfCurrent and HalfValue or Value
+        if factors[Corner]==nil then factors[Corner]=Current.Offset==HalfCurrent and .5 or 1 end
+        UICorner[Corner] = factors[Corner]==.5 and HalfValue or Value
     end
 
     function Window:ChangeTitle(title)
@@ -8883,7 +9020,8 @@ function Library:CreateWindow(WindowInfo)
 
     function Window:SetCornerRadius(Radius: number)
         assert(typeof(Radius) == "number", "Expected number for Radius got: " .. typeof(Radius))
-        Radius = math.min(Radius, 20)
+        Radius = math.clamp(Radius, 0, 20)
+        if Library.CornerRadius==Radius then return end
 
         local RadiusHalf = UDim.new(0, Radius / 2)
         local RadiusUDim = UDim.new(0, Radius)
@@ -8891,11 +9029,12 @@ function Library:CreateWindow(WindowInfo)
 
         for _, UICorner in Library.Corners do
             if UICorner.Name == "WindowOuterCorner" then continue end
-            if UICorner.CornerRadius.Offset == HalfCurrent then
-                UICorner.CornerRadius = RadiusHalf
-            else
-                UICorner.CornerRadius = RadiusUDim
+            local factors=CornerFactors[UICorner]
+            if not factors then
+                factors={CornerRadius=Library.CornerRadius>0 and UICorner.CornerRadius.Offset==HalfCurrent and .5 or 1}
+                CornerFactors[UICorner]=factors
             end
+            UICorner.CornerRadius=factors.CornerRadius==.5 and RadiusHalf or RadiusUDim
         end
 
         for _, UICorner in Library.SpecificCorners do
@@ -8919,6 +9058,15 @@ function Library:CreateWindow(WindowInfo)
             for _, Tabbox in Tab.Tabboxes do
                 Tabbox:UpdateCorners()
             end
+        end
+    end
+    function Window:SetOuterCornerRadius(radius)
+        radius=math.clamp(tonumber(radius) or 4,0,20)
+        if WindowInfo.OuterCornerRadius==radius then return end
+        WindowInfo.OuterCornerRadius=radius
+        for _,object in ipairs({MainFrame,BackgroundImage,BottomBackground}) do
+            local corner=object:FindFirstChild("WindowOuterCorner")
+            if corner then corner.CornerRadius=UDim.new(0,radius) end
         end
     end
 
@@ -8953,6 +9101,7 @@ function Library:CreateWindow(WindowInfo)
             Library.TabSwipeFrom = TabSwipeFrom
         end
         Library:RefreshStatusMotion()
+        if not Library.Animations.TabSwitch then Window:PlayTabTrail(nil,nil) end
     end
 
     local function ApplyCompact()
@@ -9019,9 +9168,22 @@ function Library:CreateWindow(WindowInfo)
     local refreshing, override, overrideTouch, savedGeometry = false, nil, nil, nil
     local reflowQueued = false
     local borderConnection, borderPhase, borderEnabled = nil, 0, false
+    local borderWidth,borderSpeed,borderGlow=1,30,0
+    local glassHighlight=New("UIStroke",{
+        Name="GlassHighlight",Color=Color3.fromRGB(215,237,255),Thickness=1,Transparency=.55,Enabled=false,Parent=MainFrame,
+    })
+    local glassSheen=New("UIGradient",{
+        Name="GlassSheen",Rotation=38,Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.new(1,1,1)),
+            ColorSequenceKeypoint.new(.45,Color3.fromRGB(180,200,225)),ColorSequenceKeypoint.new(1,Color3.fromRGB(225,235,255))}),
+        Enabled=false,Parent=MainFrame,
+    })
+    function Window:RefreshGlass()
+        local glass=Library.ActiveThemeName=="Liquid Glass"
+        glassHighlight.Enabled,glassSheen.Enabled=glass,glass
+    end
     local border = New("UIStroke", {
         Name = "BonesRainbowBorder", ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-        Color = Color3.new(1, 1, 1), Thickness = 3.5, Enabled = false, Parent = MainFrame,
+        Color = Color3.new(1, 1, 1), Thickness = 1, Enabled = false, Parent = MainFrame,
     })
     local gradient = New("UIGradient", {
         Color = ColorSequence.new({
@@ -9036,18 +9198,13 @@ function Library:CreateWindow(WindowInfo)
     })
     local halo = New("UIStroke", {
         Name = "BonesRainbowHalo", ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-        Color = Color3.new(1, 1, 1), Thickness = 7, Transparency = 0.65, Enabled = false, Parent = MainFrame,
+        Color = Color3.new(1, 1, 1), Thickness = 3, Transparency = 1, Enabled = false, Parent = MainFrame,
     })
     local haloGradient = gradient:Clone()
     haloGradient.Parent = halo
-    function Window:SetRainbowBorder(value)
-        local enabled = value == true
-        if enabled == borderEnabled then return end
-        borderEnabled = enabled
-        border.Enabled = borderEnabled
-        halo.Enabled = borderEnabled
+    local function RefreshRainbowAnimation()
         if borderConnection then borderConnection:Disconnect() borderConnection = nil end
-        if borderEnabled then
+        if borderEnabled and borderSpeed>0 then
             local accumulator = 0
             borderConnection = RunService.RenderStepped:Connect(function(dt)
                 if Library.Unloaded or not MainFrame.Parent then
@@ -9057,12 +9214,39 @@ function Library:CreateWindow(WindowInfo)
                 if not Library.Toggled or not Library.IsRobloxFocused then return end
                 accumulator += dt
                 if accumulator < 1/30 then return end
-                borderPhase = (borderPhase + accumulator * 40) % 360
+                borderPhase = (borderPhase + accumulator * borderSpeed) % 360
                 accumulator = 0
                 gradient.Rotation = borderPhase
                 haloGradient.Rotation = borderPhase
             end)
         end
+    end
+    function Window:SetRainbowBorder(value)
+        local enabled=value==true
+        if enabled==borderEnabled then return end
+        borderEnabled=enabled
+        border.Enabled=enabled
+        halo.Enabled=enabled and borderGlow>0
+        RefreshRainbowAnimation()
+    end
+    function Window:SetRainbowStyle(width,speed,glow)
+        width=math.clamp(tonumber(width) or 1,.5,4)
+        speed=math.clamp(tonumber(speed) or 30,0,120)
+        glow=math.clamp(tonumber(glow) or 0,0,1)
+        if borderWidth==width and borderSpeed==speed and borderGlow==glow then return end
+        local changedSpeed=borderSpeed~=speed
+        borderWidth,borderSpeed,borderGlow=width,speed,glow
+        border.Thickness=width
+        halo.Thickness=width+2
+        halo.Transparency=1-glow*.55
+        halo.Enabled=borderEnabled and glow>0
+        if changedSpeed then RefreshRainbowAnimation() end
+    end
+    function Window:GetStyleState()
+        return {Theme=Library.ActiveThemeName,Accent=Library.ThemeAccent,Glass=Library.GlassAmount,
+            Trail=TrailEnabled,TrailDuration=TrailDuration,TrailStrength=TrailStrength,
+            Rainbow=borderEnabled,BorderWidth=borderWidth,BorderSpeed=borderSpeed,BorderGlow=borderGlow,
+            OuterRadius=WindowInfo.OuterCornerRadius,CardRadius=Library.CornerRadius}
     end
     Library:OnUnload(function()
         if borderConnection then borderConnection:Disconnect() borderConnection = nil end
@@ -9107,33 +9291,34 @@ function Library:CreateWindow(WindowInfo)
         Tabs.AutomaticCanvasSize = Enum.AutomaticSize.Y
         Tabs.ScrollingDirection = Enum.ScrollingDirection.Y
         Tabs.CanvasSize = UDim2.fromOffset(0, 0)
-        Tabs.ScrollBarThickness = 3
+        Tabs.ScrollBarThickness = 2
+        TrailLayer.Position,TrailLayer.Size=Tabs.Position,Tabs.Size
         local layout = Tabs:FindFirstChildOfClass("UIListLayout")
         if layout then layout.FillDirection = Enum.FillDirection.Vertical end
         local visibleCount = 0
         for _, entry in ipairs(Library.TabButtons) do
             if entry.Label and entry.Label.Parent.Visible then visibleCount += 1 end
         end
-        local rowHeight = touch and 46 or 42
+        local rowHeight = touch and 44 or 40
         local visibleIndex = 0
         for _, entry in ipairs(Library.TabButtons) do
             local button = entry.Label and entry.Label.Parent
             if button and button:IsA("TextButton") then
-                local iconSize = sidebar < 110 and 14 or 20
+                local iconSize = 18
                 if button.Visible then visibleIndex += 1 end
                 -- Allocate integer pixel boundaries, so rounding cannot leave a gap after the final tab.
                 local rowPixels = math.floor(rowHeight*visibleIndex)-math.floor(rowHeight*(visibleIndex-1))
                 button.Size = UDim2.new(1, 0, 0, rowPixels)
                 entry.Label.Visible = true
                 Library:FitSingleLine(entry.Label, 14)
-                entry.Label.Position = UDim2.fromOffset(iconSize + 5, 0)
-                entry.Label.Size = UDim2.new(1, -iconSize - 5, 1, 0)
+                entry.Label.Position = UDim2.fromOffset(34, 0)
+                entry.Label.Size = UDim2.new(1, -34, 1, 0)
                 entry.Padding.PaddingTop, entry.Padding.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
                 entry.Padding.PaddingLeft, entry.Padding.PaddingRight = UDim.new(0, 6), UDim.new(0, 6)
                 if entry.Icon then
                     entry.Icon.SizeConstraint = Enum.SizeConstraint.RelativeXY
                     entry.Icon.AnchorPoint = Vector2.new(0, 0.5)
-                    entry.Icon.Position = UDim2.fromScale(0, 0.5)
+                    entry.Icon.Position = UDim2.new(0,5,0.5,0)
                     entry.Icon.Size = UDim2.fromOffset(iconSize, iconSize)
                 end
             end
@@ -9246,6 +9431,7 @@ function Library:CreateWindow(WindowInfo)
         local TabButton: TextButton
         local TabLabel
         local TabIcon
+        local TabIconPlate
 
         local TabContainer
         local TabCanvas
@@ -9284,9 +9470,15 @@ function Library:CreateWindow(WindowInfo)
             })
 
             if Icon then
+                TabIconPlate=New("Frame",{
+                    Name="IconPlate",BackgroundColor3="AccentColor",BackgroundTransparency=.94,
+                    BorderSizePixel=0,AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,0,.5,0),Size=UDim2.fromOffset(28,28),Parent=TabButton,
+                })
+                New("UICorner",{CornerRadius=UDim.new(0,7),Parent=TabIconPlate})
                 TabIcon = New("ImageLabel", {
+                    Name="SidebarIcon",
                     Image = Icon.Url,
-                    ImageColor3 = Icon.Custom and "WhiteColor" or "AccentColor",
+                    ImageColor3 = Icon.Custom and "WhiteColor" or "FontColor",
                     ImageRectOffset = Icon.ImageRectOffset,
                     ImageRectSize = Icon.ImageRectSize,
                     ImageTransparency = 0.5,
@@ -9498,6 +9690,7 @@ function Library:CreateWindow(WindowInfo)
 
             Window = Window,
             Canvas = TabCanvas,
+            Button = TabButton,
             Sides = {
                 TabLeft,
                 TabRight,
@@ -9589,20 +9782,21 @@ function Library:CreateWindow(WindowInfo)
 
         function Tab:RefreshSides()
             local Offset = WarningBoxHolder.Visible and WarningBox.Size.Y.Offset + 8 or 0
-            if Tab.BonesSidesOffset == Offset and not Tab.BonesSidesDirty then return end
-            Tab.BonesSidesOffset, Tab.BonesSidesDirty = Offset, false
+            local single=Tab.SingleColumn==true
+            if Tab.BonesSidesOffset == Offset and Tab.BonesSidesSingle==single and not Tab.BonesSidesDirty then return end
+            Tab.BonesSidesOffset,Tab.BonesSidesSingle, Tab.BonesSidesDirty = Offset,single, false
             for _, group in pairs(Tab.Groupboxes) do
                 local destination = group.BonesSide == 2 and TabRight or TabLeft
                 if group.BoxHolder.Parent ~= destination then group.BoxHolder.Parent = destination end
             end
             TabLeft.Position = UDim2.fromOffset(0, Offset)
-            TabLeft.Size = UDim2.new(0.5, -3, 1, -Offset)
+            TabLeft.Size = single and UDim2.new(1,0,1,-Offset) or UDim2.new(0.5, -3, 1, -Offset)
             TabRight.Position = UDim2.new(1, 0, 0, Offset)
             TabRight.Size = UDim2.new(0.5, -3, 1, -Offset)
-            TabRight.Visible = true
+            TabRight.Visible = not single
             TabLeft.ScrollBarThickness, TabRight.ScrollBarThickness = 4, 4
             TabLeft.ScrollBarImageTransparency, TabRight.ScrollBarImageTransparency = 0.5, 0.5
-            Tab.BonesSingleColumn = false
+            Tab.BonesSingleColumn = single
         end
 
         Library:GiveSignal(TabContainer:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() Tab:RefreshSides() end))
@@ -10275,9 +10469,11 @@ function Library:CreateWindow(WindowInfo)
                 return
             end
 
+            local previous=Library.ActiveTab and Library.ActiveTab.Button
             if Library.ActiveTab then
                 Library.ActiveTab:Hide()
             end
+            Window:PlayTabTrail(previous,TabButton)
             TweenService:Create(TabButton, Library.TweenInfo, {
                 BackgroundTransparency = 0,
             }):Play()
@@ -10287,7 +10483,9 @@ function Library:CreateWindow(WindowInfo)
             if TabIcon then
                 TweenService:Create(TabIcon, Library.TweenInfo, {
                     ImageTransparency = 0,
+                    ImageColor3 = Icon.Custom and Library.Scheme.WhiteColor or Library.Scheme.AccentColor,
                 }):Play()
+                TweenService:Create(TabIconPlate,Library.TweenInfo,{BackgroundTransparency=.82}):Play()
             end
 
             Window:ShowTabInfo(Name, Description or "Ready", Tab)
@@ -10295,6 +10493,7 @@ function Library:CreateWindow(WindowInfo)
             Library:PlayTabAnimation(TabCanvas, true)
 
             Library.ActiveTab = Tab
+            if Tab.OnShown then Tab.OnShown() end
 
         end
 
@@ -10310,7 +10509,9 @@ function Library:CreateWindow(WindowInfo)
             if TabIcon then
                 TweenService:Create(TabIcon, Library.TweenInfo, {
                     ImageTransparency = 0.5,
+                    ImageColor3 = Icon.Custom and Library.Scheme.WhiteColor or Library.Scheme.FontColor,
                 }):Play()
+                TweenService:Create(TabIconPlate,Library.TweenInfo,{BackgroundTransparency=.94}):Play()
             end
 
             Library:PlayTabAnimation(TabCanvas, false)
@@ -10524,7 +10725,8 @@ function Library:CreateWindow(WindowInfo)
             Elements = {},
 
             Window = Window,
-            Canvas = TabCanvas
+            Canvas = TabCanvas,
+            Button = TabButton,
         }
 
         function Tab:AddKeyBox(Callback)
@@ -12244,6 +12446,7 @@ function Library:Unload()
 
     --// Clear tables
     table.clear(Library.Registry)
+    table.clear(Library.ThemeSurfaces)
 
     table.clear(Library.BonesReadableLabels)
     table.clear(Library.BonesTextFits)
