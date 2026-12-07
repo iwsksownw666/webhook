@@ -2615,7 +2615,7 @@ function Library:GetBrandIcon()
 end
 -- END BONES BRAND ASSET
 
-Library.BonesRevision = "4.07"
+Library.BonesRevision = "4.08"
 Library.ThemeNames={"Obsidian","Midnight","Ocean","Rose","Emerald","Liquid Glass"}
 Library.Themes={
     Obsidian={"0A0E13","1B212A","13181E","14303C","25B8D2","282E37","EBEFF5"},
@@ -4518,7 +4518,7 @@ do
                 TextLabel.AutomaticSize=Enum.AutomaticSize.None
                 local scale=math.max(.1,Library.DPIScale)
                 local height=math.max(20,Label.MetricCaption.AbsoluteSize.Y/scale,Label.MetricValue.AbsoluteSize.Y/scale)
-                TextLabel.Size=UDim2.new(1,0,0,math.ceil(height)+(Label.FlowTrack and 16 or 2))
+                TextLabel.Size=UDim2.new(1,0,0,math.ceil(height)+(Label.FlowTrack and 12 or 2))
                 return
             end
             if not Label.DoesWrap or Label.Destroyed then return end
@@ -4558,17 +4558,23 @@ do
                 TextLabel.ClipsDescendants=false
                 TextLabel.AutomaticSize=Enum.AutomaticSize.None
                 local padding=TextLabel:FindFirstChild("BonesLabelPadding")
-                if padding then padding.PaddingTop=UDim.new(0,0) padding.PaddingBottom=UDim.new(0,0) end
+                if padding then padding:Destroy() end
                 Label.MetricCaption=New("TextLabel",{
                     Name="MetricCaption",BackgroundTransparency=1,AutomaticSize=Enum.AutomaticSize.Y,
                     Size=UDim2.new(.46,-6,0,20),TextSize=12,TextTransparency=.35,TextWrapped=true,
-                    TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,Parent=TextLabel,
+                    TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,Parent=TextLabel,
                 })
                 Label.MetricValue=New("TextLabel",{
                     Name="MetricValue",BackgroundTransparency=1,AutomaticSize=Enum.AutomaticSize.Y,
                     Position=UDim2.fromScale(.46,0),Size=UDim2.new(.54,0,0,20),TextSize=12,TextWrapped=true,
-                    TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Top,Parent=TextLabel,
+                    TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center,Parent=TextLabel,
                 })
+                if Label.Indicator then
+                    Label.MetricCaption.Position=UDim2.fromOffset(14,0)
+                    Label.MetricCaption.Size=UDim2.new(.46,-20,0,20)
+                    Label.Indicator.Parent=Label.MetricCaption
+                end
+                if Label.FlowTrack then Label.FlowTrack.Position=UDim2.new(0,0,1,-2) end
                 for _,child in ipairs({Label.MetricCaption,Label.MetricValue}) do
                     Label.Connections[#Label.Connections+1]=child:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
                         if Label.Destroyed or Library.Unloaded then return end
@@ -4586,12 +4592,21 @@ do
             Label.IndicatorState = state
             if not Label.Indicator then
                 Label:Display()
-                local padding = TextLabel:FindFirstChild("BonesLabelPadding")
-                if not padding then padding = New("UIPadding", {Name="BonesLabelPadding", Parent=TextLabel}) end
-                padding.PaddingLeft = UDim.new(0,18)
+                local dotParent=TextLabel
+                if Label.MetricCaption then
+                    Label.MetricCaption.Position=UDim2.fromOffset(14,0)
+                    Label.MetricCaption.Size=UDim2.new(.46,-20,0,20)
+                    dotParent=Label.MetricCaption
+                else
+                    TextLabel.TextYAlignment=Enum.TextYAlignment.Center
+                    local padding = TextLabel:FindFirstChild("BonesLabelPadding")
+                    if not padding then padding = New("UIPadding", {Name="BonesLabelPadding", Parent=TextLabel}) end
+                    padding.PaddingLeft=UDim.new(0,14)
+                end
                 Label.Indicator = New("Frame", {
                     Name="StatusDot", BorderSizePixel=0, BackgroundColor3=Library.StatusColors.gray,
-                    AnchorPoint=Vector2.new(0,0.5), Position=UDim2.new(0,-14,0.5,0), Size=UDim2.fromOffset(7,7), Parent=TextLabel,
+                    AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,-14,.5,0),
+                    Size=UDim2.fromOffset(6,6),Parent=dotParent,
                 })
                 New("UICorner", {CornerRadius=UDim.new(1,0), Parent=Label.Indicator})
             end
@@ -4605,12 +4620,14 @@ do
             Label.FlowState, Label.FlowRunning = state, running
             if not Label.FlowTrack then
                 Label:Display()
-                local padding = TextLabel:FindFirstChild("BonesLabelPadding")
-                if not padding then padding = New("UIPadding", {Name="BonesLabelPadding", Parent=TextLabel}) end
-                padding.PaddingBottom = UDim.new(0, 13)
+                if not Label.MetricValue then
+                    local padding = TextLabel:FindFirstChild("BonesLabelPadding")
+                    if not padding then padding=New("UIPadding",{Name="BonesLabelPadding",Parent=TextLabel}) end
+                    padding.PaddingBottom=UDim.new(0,13)
+                end
                 Label.FlowTrack = New("Frame", {
                     Name="StatusFlow", BorderSizePixel=0, BackgroundTransparency=0.84,
-                    AnchorPoint=Vector2.new(0,1), Position=UDim2.new(0,0,1,9), Size=UDim2.new(1,0,0,5),
+                    AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,Label.MetricValue and -2 or 9),Size=UDim2.new(1,0,0,4),
                     ClipsDescendants=true, Parent=TextLabel,
                 })
                 New("UICorner", {CornerRadius=UDim.new(1,0),Parent=Label.FlowTrack})
@@ -4623,6 +4640,7 @@ do
                     Parent=Label.FlowFill,
                 })
                 Library.BonesFlowEntries[Label] = {Track=Label.FlowTrack,Gradient=gradient}
+                Label:Display()
                 Groupbox:Resize()
             end
             local color = Library.StatusColors[state] or Library.StatusColors.gray
@@ -8628,7 +8646,7 @@ function Library:CreateWindow(WindowInfo)
     local RightWrapper
     local HeaderDot, HeaderClock, HeaderSubtitle, HeaderAccount, FooterStatus
     local HeaderClockStacked = false
-    local CurrentTabInfo
+    local CurrentTabInfo, CurrentStatusRow
     local CurrentTabLabel
     local CurrentTabDescription
     local ResizeButton
@@ -8643,7 +8661,7 @@ function Library:CreateWindow(WindowInfo)
     local TrailLayer, SelectionTrail, TrailTween
     local TrailEnabled,TrailDuration,TrailStrength=true,.16,.13
 
-    local InitialLeftWidth = 196
+    local InitialLeftWidth = 180
     local IsCompact = WindowInfo.SidebarCompacted
     local LastExpandedWidth = InitialLeftWidth
 
@@ -8680,7 +8698,7 @@ function Library:CreateWindow(WindowInfo)
         )
         Library:AddOutline(MainFrame)
         Library:MakeLine(MainFrame, {
-            Position = UDim2.fromOffset(0, 62),
+            Position = UDim2.fromOffset(0, 52),
             Size = UDim2.new(1, 0, 0, 1),
         })
 
@@ -8736,7 +8754,7 @@ function Library:CreateWindow(WindowInfo)
         --// Top Bar \\-
         TopBar = New("Frame", {
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, 62),
+            Size = UDim2.new(1, 0, 0, 52),
             Parent = MainFrame,
         })
         Library:MakeDraggable(MainFrame, TopBar, false, true)
@@ -8799,20 +8817,24 @@ function Library:CreateWindow(WindowInfo)
         CurrentTabInfo = New("Frame", {
             Size = UDim2.new(1, -200, 1, 0), Visible = true, BackgroundTransparency = 1, Parent = RightWrapper,
         })
+        CurrentStatusRow=New("Frame",{
+            Name="HeaderStatusRow",BackgroundTransparency=1,Position=UDim2.fromOffset(0,21),
+            Size=UDim2.new(1,0,0,18),Parent=CurrentTabInfo,
+        })
         HeaderDot = New("Frame", {
             Name = "LiveStatus", BackgroundColor3 = Library.StatusColors.green, BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0,0.5), Position = UDim2.new(0, 0, 0.72, 0), Size = UDim2.fromOffset(5,5), Parent = CurrentTabInfo,
+            AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,0,.5,0),Size=UDim2.fromOffset(6,6),Parent=CurrentStatusRow,
         })
         New("UICorner", {CornerRadius=UDim.new(1,0), Parent=HeaderDot})
         CurrentTabLabel = New("TextLabel", {
-            Name = "CurrentPage", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 2),
-            Size = UDim2.new(1, 0, 0, 21), Text = "/  Main", TextSize = 13, TextTransparency=.25,
+            Name = "CurrentPage", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 0),
+            Size = UDim2.new(1, 0, 0, 19), Text = "/  Main", TextSize = 13, TextTransparency=.25,
             TextXAlignment = Enum.TextXAlignment.Left, Parent = CurrentTabInfo,
         })
         CurrentTabDescription = New("TextLabel", {
-            BackgroundTransparency = 1, Position = UDim2.new(0,12,0.55,0), Size = UDim2.new(1,-12,0.45,0),
+            Name="HeaderStatusText",BackgroundTransparency=1,Position=UDim2.fromOffset(14,0),Size=UDim2.new(1,-14,1,0),
             Text = "Ready", TextSize = 11, TextTransparency = 0.4,
-            TextXAlignment = Enum.TextXAlignment.Left, Parent = CurrentTabInfo,
+            TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,Parent=CurrentStatusRow,
         })
         HeaderClock = New("TextLabel", {
             Name = "Clock", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1,0.5),
@@ -8850,12 +8872,12 @@ function Library:CreateWindow(WindowInfo)
                 return Library:GetBetterColor(Library.Scheme.BackgroundColor, 4)
             end,
             Position = UDim2.fromScale(0, 1),
-            Size = UDim2.new(1, 0, 0, 30 + WindowInfo.OuterCornerRadius),
+            Size = UDim2.new(1, 0, 0, 26 + WindowInfo.OuterCornerRadius),
             Parent = MainFrame
         })
         Library:MakeLine(MainFrame, {
             AnchorPoint = Vector2.new(0, 1),
-            Position = UDim2.new(0, 0, 1, -30),
+            Position = UDim2.new(0, 0, 1, -26),
             Size = UDim2.new(1, 0, 0, 1),
         })
 
@@ -8863,7 +8885,7 @@ function Library:CreateWindow(WindowInfo)
             AnchorPoint = Vector2.new(0, 1),
             BackgroundTransparency = 1,
             Position = UDim2.fromScale(0, 1),
-            Size = UDim2.new(1, 0, 0, 30),
+            Size = UDim2.new(1, 0, 0, 26),
             Parent = MainFrame,
         })
         table.insert(
@@ -8878,8 +8900,8 @@ function Library:CreateWindow(WindowInfo)
         --// Footer \\-
         FooterLabel = New("TextLabel", {
             BackgroundTransparency = 1,
-            AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),
-            Size = UDim2.new(.48,-18,1,0),
+            Name="FooterCredits",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-18,0,0),
+            Size = UDim2.new(0,176,1,0),
             Text = WindowInfo.Footer,
             TextSize = 11,TextXAlignment=Enum.TextXAlignment.Right,
             TextTransparency = 0.5,
@@ -8928,9 +8950,9 @@ function Library:CreateWindow(WindowInfo)
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
             BackgroundColor3 = function() return Library:GetBetterColor(Library.Scheme.BackgroundColor,3) end,
             CanvasSize = UDim2.fromScale(0, 0),
-            Position = UDim2.fromOffset(0, 63),
+            Position = UDim2.fromOffset(0, 53),
             ScrollBarThickness = 0,
-            Size = UDim2.new(0, InitialLeftWidth, 1, -70),
+            Size = UDim2.new(0, InitialLeftWidth, 1, -79),
             Parent = MainFrame,
         })
         New("UIListLayout", {
@@ -8959,8 +8981,8 @@ function Library:CreateWindow(WindowInfo)
             end,
             ClipsDescendants = true,
             Name = "Container",
-            Position = UDim2.new(1, 0, 0, 49),
-            Size = UDim2.new(1, -InitialLeftWidth - 1, 1, -70),
+            Position = UDim2.new(1, 0, 0, 53),
+            Size = UDim2.new(1, -InitialLeftWidth - 1, 1, -79),
             Parent = MainFrame,
         })
         New("UIPadding", {
@@ -9142,7 +9164,7 @@ function Library:CreateWindow(WindowInfo)
         WindowInfo.CornerRadius = Radius
 
         if ResizeButton then ResizeButton.Position = UDim2.new(1, -Radius / 4, 0, 0) end
-        BottomBackground.Size = UDim2.new(1, 0, 0, 30 + WindowInfo.OuterCornerRadius)
+        BottomBackground.Size = UDim2.new(1, 0, 0, 26 + WindowInfo.OuterCornerRadius)
 
         for _, Tab in Library.Tabs do
             if Tab.IsKeyTab then
@@ -9158,7 +9180,7 @@ function Library:CreateWindow(WindowInfo)
         radius=math.clamp(tonumber(radius) or 12,0,20)
         if WindowInfo.OuterCornerRadius==radius then return end
         WindowInfo.OuterCornerRadius=radius
-        BottomBackground.Size=UDim2.new(1,0,0,30+radius)
+        BottomBackground.Size=UDim2.new(1,0,0,26+radius)
         for _,object in ipairs({MainFrame,BackgroundImage,BottomBackground}) do
             local corner=object:FindFirstChild("WindowOuterCorner")
             if corner then corner.CornerRadius=UDim.new(0,radius) end
@@ -9247,8 +9269,8 @@ function Library:CreateWindow(WindowInfo)
 
         TitleHolder.Size = UDim2.new(0, Width, 1, 0)
         RightWrapper.Size = UDim2.new(1, -Width - 57 - 1, 1, -16)
-        Tabs.Size = UDim2.new(0, Width, 1, -70)
-        Container.Size = UDim2.new(1, -Width - 1, 1, -70)
+        Tabs.Size = UDim2.new(0, Width, 1, -79)
+        Container.Size = UDim2.new(1, -Width - 1, 1, -79)
 
         if WindowInfo.EnableCompacting then
             ApplyCompact()
@@ -9354,23 +9376,26 @@ function Library:CreateWindow(WindowInfo)
         local touch = Library.IsMobile or overrideTouch == true
         Library.BonesTouch = touch
         Library.BonesHorizontal = false
-        local sidebar = math.clamp(math.floor(width * .225), 122, 196)
-        local header, footerHeight = 62, 30
-        local titleWidth = width < 620 and 162 or 196
+        local sidebar = math.clamp(math.floor(width * .21), 122, 180)
+        local header, footerHeight = 52, 26
+        local titleWidth = width < 620 and 156 or 180
         TopBar.Size = UDim2.new(1,0,0,header)
         TitleHolder.Size = UDim2.new(0,titleWidth,1,0)
         WindowIcon.AnchorPoint = Vector2.new(0,.5)
-        WindowIcon.Position = UDim2.new(0,18,.5,-1)
-        WindowIcon.Size = UDim2.fromOffset(38,38)
-        local titleInset = WindowInfo.Icon and 66 or 18
+        WindowIcon.Position = UDim2.new(0,14,.5,0)
+        WindowIcon.Size = UDim2.fromOffset(32,32)
+        local titleInset = WindowInfo.Icon and 56 or 14
         WindowTitle.AnchorPoint = Vector2.new(0,0)
-        WindowTitle.Position = UDim2.fromOffset(titleInset,14)
-        WindowTitle.Size = UDim2.new(1,-titleInset-2,0,21)
-        HeaderSubtitle.Position = UDim2.fromOffset(titleInset,36)
-        HeaderSubtitle.Size = UDim2.new(1,-titleInset-2,0,15)
+        WindowTitle.Position = UDim2.fromOffset(titleInset,8)
+        WindowTitle.Size = UDim2.new(1,-titleInset-2,0,19)
+        HeaderSubtitle.Position = UDim2.fromOffset(titleInset,29)
+        HeaderSubtitle.Size = UDim2.new(1,-titleInset-2,0,14)
         Library:FitSingleLine(WindowTitle,15)
         Library:FitSingleLine(HeaderSubtitle,11)
         Library:FitSingleLine(FooterLabel,11)
+        local creditsWidth=width<520 and 134 or 176
+        FooterLabel.Size=UDim2.new(0,creditsWidth,1,0)
+        FooterStatus.Size=UDim2.new(1,-creditsWidth-54,1,0)
         WindowTitle.Visible,WindowIcon.Visible=true,WindowInfo.Icon~=nil
         RightWrapper.Position=UDim2.new(1,-44,.5,0)
         RightWrapper.Size=UDim2.new(1,-titleWidth-54,1,-12)
