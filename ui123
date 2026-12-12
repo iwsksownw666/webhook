@@ -2615,7 +2615,7 @@ function Library:GetBrandIcon()
 end
 -- END BONES BRAND ASSET
 
-Library.BonesRevision = "4.08"
+Library.BonesRevision = "4.09"
 Library.ThemeNames={"Obsidian","Midnight","Ocean","Rose","Emerald","Liquid Glass"}
 Library.Themes={
     Obsidian={"0A0E13","1B212A","13181E","14303C","25B8D2","282E37","EBEFF5"},
@@ -2663,28 +2663,33 @@ Library.StatusColors = {
 Library.BonesFlowEntries = setmetatable({}, { __mode = "k" })
 local StatusMotionConnection
 function Library:RefreshStatusMotion()
-    local visible = {}
+    local running = false
     for label, entry in pairs(Library.BonesFlowEntries) do
-        local shown = not label.Destroyed and label.Visible and label.FlowRunning and Library.Toggled
-            and not Library.Unloaded and Library.Animations.TabSwitch
-        local ancestor = entry.Track
-        while shown and ancestor and ancestor ~= Library.ScreenGui do
-            if ancestor:IsA("GuiObject") and not ancestor.Visible then shown = false end
-            ancestor = ancestor.Parent
-        end
-        if shown and ancestor then visible[#visible + 1] = entry end
+        if not label.Destroyed and label.FlowRunning and entry.Track.Parent then running=true break end
     end
-    if StatusMotionConnection then StatusMotionConnection:Disconnect() StatusMotionConnection = nil end
-    if #visible == 0 then return end
+    if Library.Unloaded or not running then
+        if StatusMotionConnection then StatusMotionConnection:Disconnect() StatusMotionConnection=nil end
+        return
+    end
+    if StatusMotionConnection then return end
     local elapsed = 0
     StatusMotionConnection = RunService.RenderStepped:Connect(function(dt)
         if Library.Unloaded or not Library.Toggled or not Library.IsRobloxFocused then return end
+        if Library.Animations and Library.Animations.TabSwitch==false then return end
         elapsed += dt
         if elapsed < 1/30 then return end
-        elapsed = 0
+        elapsed %= 1/30
         local offset = Vector2.new((os.clock() % 1.5) / 1.5 * 2 - 1, 0)
-        for _, entry in ipairs(visible) do
-            if entry.Gradient.Parent then entry.Gradient.Offset = offset end
+        -- Visibility can change after Toggle/Tab callbacks, while the fishing state stays identical.
+        -- Read it at render time instead of keeping a snapshot that can permanently omit the bar.
+        for label, entry in pairs(Library.BonesFlowEntries) do
+            local shown=not label.Destroyed and label.Visible and label.FlowRunning
+            local ancestor=entry.Track
+            while shown and ancestor and ancestor~=Library.ScreenGui do
+                if ancestor:IsA("GuiObject") and not ancestor.Visible then shown=false break end
+                ancestor=ancestor.Parent
+            end
+            if shown and ancestor==Library.ScreenGui and entry.Gradient.Parent then entry.Gradient.Offset=offset end
         end
     end)
 end
@@ -11771,6 +11776,8 @@ function Library:CreateWindow(WindowInfo)
         if Library.Unloaded then
             return
         end
+        -- Touch/keyboard input also restores animation if a platform omitted WindowFocused.
+        Library.IsRobloxFocused=true
 
         if UserInputService:GetFocusedTextBox() then
             return
